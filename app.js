@@ -1,5 +1,6 @@
 /* Kurs OWPC – aplikacja jednoplikowa. Treść: content.json (budowana skryptem tools/build.py). */
 'use strict';
+const dcopy = x => x == null ? x : JSON.parse(JSON.stringify(x)); // dane z zapisu w chmurze są tylko do odczytu – pracujemy na kopii
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, LS = 'owpc-kurs-v1', GH = !!window.OWPC_GH;
@@ -55,7 +56,7 @@ async function syncInit() {
     for (let i = 0; i < NSH; i++) {
       docRef('c' + i).onSnapshot(s => {
         if (!s.exists) { touch('c' + i); return; }
-        const r = (s.data() || {}).m || {}; let ch = false, local = false;
+        const r = (dcopy(s.data()) || {}).m || {}; let ch = false, local = false;
         for (const [id, v] of Object.entries(r)) { const l = S.cards[id]; if (!l || cver(v) > cver(l)) { S.cards[id] = v; ch = true; } }
         for (const [id, v] of Object.entries(S.cards)) if (shard(id) === i && (!r[id] || cver(v) > cver(r[id]))) local = true;
         if (ch) { persist(); softRender(); } if (local) touch('c' + i);
@@ -63,7 +64,7 @@ async function syncInit() {
     }
     docRef('meta').onSnapshot(s => {
       if (!s.exists) { touch('meta'); return; }
-      const m = s.data() || {}; let ch = false;
+      const m = dcopy(s.data()) || {}; let ch = false;
       const ids = new Set(S.tests.map(t => t.id));
       for (const t of m.tests || []) if (!ids.has(t.id)) { S.tests.push(t); ch = true; }
       S.tests.sort((a, b) => a.date - b.date);
@@ -97,13 +98,13 @@ const OLDBOX = [.5, 1, 3, 7, 14, 30];
 function migrate(st) { if (!st || st.S) return st; const n = st.n || 1, w = st.w || 0; return { ...st, S: OLDBOX[Math.min(5, st.b || 0)], D: clampD(4.5 + 4 * w / n), v: 2 }; }
 const hashN = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 // Najdłuższy odstęp: przed etapem ok. 1/3 czasu do niego (np. 26 dni → 9 dni), ale nie mniej niż 5 dni – żeby powtórek nie było setki dziennie
-function maxIvl(t, c) {
-  const v = S.settings.maxIvl || 'auto'; if (v !== 'auto') return Math.max(1, +v);
-  const ex = nextExam(t); if (!ex) return 60;
-  const target = ex === examDates().okr ? 1 : 2, left = Math.max(1, daysTo(ex, t));
-  if (c && lvlRank[c.lvl] > target) return Math.max(7, Math.min(60, Math.round(left / 2)));
-  return Math.max(5, Math.min(21, Math.round(left / 3)));
-}
+/* Powtórki – model z kursu OZA: FSRS + kroki nauki w minutach + wybór „Odstępy” (jak często wracają karty). */
+const LSTEPS = [1, 5, 20], RSTEPS = [5, 20], MINUTE = 60000;
+const MODES = { x: [0.12, 2, 'intensywne (do 2 dni)'], vs: [0.2, 4, 'bardzo krótkie (do 4 dni)'], s: [0.3, 7, 'krótkie (do 7 dni)'], m: [0.5, 14, 'średnie (do 14 dni)'], std: [1, 365, 'standardowe FSRS'] };
+const srsMode = () => S.settings && MODES[S.settings.mode] ? S.settings.mode : 'x';
+const ivlOf = st => { const [mul, mx] = MODES[srsMode()]; return Math.max(1, Math.min(mx, Math.round(fIvl(st, 0.9) * mul))); };
+function maxIvl() { return MODES[srsMode()][1]; }
+function examCap(days, t, c) { const ex = nextExam(t), target = ex === examDates().okr ? 1 : 2; if (ex && (!c || lvlRank[c.lvl] <= target)) { const left = daysTo(ex, t); if (left > 1) return Math.min(days, left - 1); } return days; }
 function schedule(st, res, t, c) {
   const g = GRADE[res] || 3; const old = migrate(st); let s = old ? { ...old } : null;
   const fresh = !s || !s.n; let el = 0, prevIvl = 0;
@@ -118,44 +119,46 @@ function schedule(st, res, t, c) {
     s.D = clampD(FW[7] * fD0(3) + (1 - FW[7]) * (s.D - FW[6] * (g - 3)));
   }
   s.n = (s.n || 0) + 1; if (g === 1) s.w = (s.w || 0) + 1; s.last = t; s.g = g; s.v = 3; delete s.b;
-  // kroki nauki: „Nie umiem” zawsze, „Z trudem” przy pierwszym spotkaniu – karta wraca jeszcze w tej sesji
-  if (g === 1 || (fresh && g === 2)) { s.due = t; s.lrn = 1; return s; }
+  // kroki nauki: nowa karta 1 → 5 → 20 min, pomylona 5 → 20 min; karta wraca w tej samej sesji
+  const wasLrn = !!(old && old.lrn), rel = wasLrn ? !!old.rel : !fresh, steps = rel ? RSTEPS : LSTEPS, half = Math.round((steps[0] + steps[1]) / 2);
+  const k = wasLrn ? Math.min(old.step || 0, steps.length - 1) : 0;
+  let m = null;
+  if (g === 1) { s.step = 0; m = steps[0]; }
+  else if (fresh) { if (g === 2) { s.step = 0; m = half; } else if (g === 3) { s.step = 1; m = steps[1]; } }
+  else if (wasLrn) { if (g === 2) { s.step = k; m = k === 0 ? half : Math.round(steps[k] * 1.5); } else if (g === 3 && k + 1 < steps.length) { s.step = k + 1; m = steps[k + 1]; } }
+  if (m !== null) { s.lrn = 1; if (rel) s.rel = 1; else delete s.rel; s.due = t + m * MINUTE; return s; }
+  delete s.step; delete s.rel; delete s.lrn;
   let days;
-  if (fresh || el < 1) days = g === 4 ? 3 : 1;            // nowa albo powtarzana tego samego dnia: jutro (łatwa – za 3 dni)
+  if (fresh) days = Math.min(2, ivlOf(s.S));                                        // nowa karta oceniona „Łatwe”
+  else if (wasLrn) days = rel ? Math.min(ivlOf(s.S), g === 4 ? 2 : 1) : g === 4 ? Math.min(3, Math.max(2, ivlOf(s.S))) : 1;
   else {
-    const f = r => Math.max(1, Math.round(fIvl(s.S, r)));
-    days = f(retention());
-    const base = Math.max(1, Math.min(el, prevIvl));          // przy powtórce przed terminem liczy się faktyczny czas od ostatniej
-    if (g === 2) days = Math.max(1, Math.min(days, Math.round(base * 1.2)));   // „Z trudem” – najwyżej 1,2 × poprzedni odstęp
-    if (g === 3) days = Math.max(days, Math.round(base * 1.3));
-    if (g === 4) days = Math.max(days, Math.round(base * 2));
+    days = ivlOf(s.S);
+    if (el >= 1) {                                                                  // kolejność odstępów: trudne < dobrze < łatwe
+      const R = fR(el, old.S), rec = gg => old.S * (1 + Math.exp(FW[8]) * (11 - old.D) * Math.pow(old.S, -FW[9]) * (Math.exp(FW[10] * (1 - R)) - 1) * (gg === 2 ? FW[15] : 1) * (gg === 4 ? FW[16] : 1));
+      if (g === 3) days = Math.max(days, ivlOf(rec(2)) + 1); if (g === 4) days = Math.max(days, ivlOf(rec(2)) + 2, ivlOf(rec(3)) + 1);
+    }
+    days = Math.min(days, maxIvl());
   }
-  delete s.lrn;
-  const cap = maxIvl(t, c);
-  if (days >= 4 && c) days += (hashN(c.id + s.n) % 3) - 1;   // lekki rozrzut ±1 dzień, żeby karty nie wracały stadami
-  days = Math.max(1, Math.min(days, g === 4 ? cap : Math.max(1, cap - (g === 2 ? 2 : 0))));
-  let due = dayStart(t) + days * DAY;
-  // przed etapem: karta, której pamięć spadłaby w dniu etapu poniżej 90%, wraca w ostatnim tygodniu (rozłożona po dniach)
-  const ex = nextExam(t), target = ex === examDates().okr ? 1 : 2;
-  if (ex && (!c || lvlRank[c.lvl] <= target) && due >= dayStart(ex)) {
-    const left = (dayStart(ex) - dayStart(t)) / DAY;
-    if (left >= 2 && fR(left, s.S) < .9) { const lo = Math.max(dayStart(t) + DAY, dayStart(ex) - 7 * DAY), hi = dayStart(ex) - DAY; const span = Math.max(0, Math.round((hi - lo) / DAY)); due = lo + ((c ? hashN(c.id) : 0) % (span + 1)) * DAY; }
-  }
-  s.due = due; return s;
+  days = Math.max(1, examCap(days, t, c));
+  s.due = dayStart(t) + days * DAY; return s;
 }
-// jednorazowo: karty zaplanowane dalej niż nowy limit wracają wcześniej (rozłożone po dniach)
+// po skróceniu odstępów karty zaplanowane dalej, niż pozwala tryb, wracają wcześniej
 function capExisting() {
-  const t = now(), d0 = dayStart(t); let k = 0;
-  for (const [id, st] of Object.entries(S.cards)) {
-    if (!st || !st.due) continue; const c = CI[id]; const cap = maxIvl(t, c);
-    if (st.due > d0 + cap * DAY) { st.due = d0 + (1 + hashN(id) % cap) * DAY; st.cap = t; k++; }
+  let k = 0;
+  for (const [id, raw] of Object.entries(S.cards)) {
+    const st = migrate(raw); if (!st || !st.due || st.lrn || !st.last || !st.S) continue;
+    const iv = Math.max(1, examCap(ivlOf(st.S), st.last, CI[id])), due = dayStart(st.last) + iv * DAY;
+    if (st.due > due + DAY / 2) { S.cards[id] = { ...st, due }; touch('c' + shard(id)); k++; }
   }
-  return k;
+  if (k) persist(); return k;
 }
+function srsReschedule() { try { return capExisting(); } catch (e) { return 0; } }
+function srsModeHTML() { return `<label class="srsmode" style="display:flex;flex-direction:column;gap:4px;max-width:340px;margin:10px 0 14px"><span class="small muted">Odstępy między powtórkami</span><select data-srsmode>${Object.entries(MODES).map(([k, v]) => `<option value="${k}" ${srsMode() === k ? 'selected' : ''}>${v[2]}</option>`).join('')}</select></label>`; }
+document.addEventListener('change', e => { const el = e.target && e.target.closest ? e.target.closest('select[data-srsmode]') : null; if (!el) return; S.settings.mode = el.value; const n = srsReschedule(); save(); touch('meta'); toast('Odstępy: ' + MODES[srsMode()][2] + (n ? ` – przybliżono kart: ${n}` : '')); if (location.hash === '#fiszki') window.dispatchEvent(new Event('hashchange')); });
 const isDue = (s, t) => s && s.due <= dayStart(t) + DAY - 1;
 const mastered = s => { const m = migrate(s); return !!(m && m.S >= 14); };
 const recall = (s, t = now()) => { const m = migrate(s); return m ? fR((t - (m.last || t)) / DAY, m.S) : 0; };
-function ivlLabel(st, res, c) { if (res === 'bad') return 'za chwilę'; const t = now(), n = schedule(st, res, t, c); if (n.due <= t) return 'za chwilę'; const d = Math.round((n.due - dayStart(t)) / DAY); return d <= 1 ? 'jutro' : d < 31 ? `${d} dni` : d < 365 ? `${Math.round(d / 30)} mies.` : 'rok'; }
+function ivlLabel(st, res, c) { const t = now(), n = schedule(st, res, t, c); if (n.lrn) return `${Math.max(1, Math.round((n.due - t) / 60000))} min`; const d = Math.round((n.due - dayStart(t)) / DAY); return d <= 1 ? '1 dzień' : d < 31 ? `${d} dni` : d < 365 ? `${Math.round(d / 30)} mies.` : 'rok'; }
 function rollDay() { const d = dayStart(now()); if (S.day.date !== d) { S.day = { date: d, newDone: 0 }; } }
 function planNew(filter) { const t = now(), ex = nextExam(t); let fresh = 0; for (const c of CARDS) { if (filter && !filter(c)) continue; if (!S.cards[c.id]) fresh++; } const days = ex ? Math.max(1, daysTo(ex, t) - 4) : 60; return { fresh, days, per: Math.ceil(fresh / days) }; }
 function forecast(filter, n = 7) { const t0 = dayStart(now()); const out = Array(n).fill(0); for (const c of CARDS) { if (filter && !filter(c)) continue; const s = S.cards[c.id]; if (!s) continue; const d = Math.max(0, Math.floor((s.due - t0) / DAY)); if (d < n) out[d]++; } return out; }
@@ -479,6 +482,7 @@ function vLekcja(app, id) {
     <div class="row noprint" style="margin:24px 0"><button class="btn ${S.lessons[l.id] ? '' : 'pri'}" id="done">${S.lessons[l.id] ? '✓ Przeczytane' : 'Oznacz jako przeczytane'}</button></div>
     <div class="grid g2 noprint">${prev ? `<a class="tile" href="#lekcja-${prev.id}"><span>← poprzednia</span><b>${esc(prev.title)}</b></a>` : '<span></span>'}${next ? `<a class="tile" href="#lekcja-${next.id}" style="text-align:right"><span>następna →</span><b>${esc(next.title)}</b></a>` : ''}</div>
   </div>`;
+  if (window.Czytnik) Czytnik.enhance($('#lmd'), { ns: LS, id: l.id, accent: 'var(--un)', quiz: t => (D.lc || []).filter(c => { const s = c.src || ''; return s.startsWith('Lekcja ' + l.id + ' ') && (s.endsWith(' – ' + t) || s.endsWith(' · ' + t)); }).map(c => ({ q: c.q, a: c.a, e: c.e })) });
   $('#tSc').onclick = () => { const s = $('#lsc'); s.hidden = !s.hidden; $('#lmd').hidden = !s.hidden ? true : false; $('#tSc').textContent = s.hidden ? 'Pokaż ściągę' : 'Pokaż lekcję'; };
   $('#pr').onclick = () => downloadPdf(l.id, l.title);
   $('#done').onclick = () => { if (S.lessons[l.id]) delete S.lessons[l.id]; else S.lessons[l.id] = now(); save(); vLekcja(app, id); };
@@ -499,13 +503,14 @@ async function downloadPdf(id, title) {
 
 /* ---------- FISZKI ---------- */
 function vFiszki(app) {
+  srsReschedule();
   rollDay();
   const t = now();
   const f = S.settings.fz || (S.settings.fz = { pools: ['szk', 'okr1', 'okr2', 'new', 'aut', 'bc', 'map'], topic: '', flag: '', _aut: 1 });
   if (!f._aut) { if (f.pools.includes('new') && !f.pools.includes('aut')) f.pools.push('aut'); f._aut = 1; }
   const pstats = Object.keys(POOLS).map(p => ({ p, ...stats(c => c.pool === p) }));
   app.innerHTML = `<div class="eyebrow">Powtórki</div><h1>Fiszki</h1>
-  <p class="lead">Front: pytanie (z odpowiedziami a–d, jeśli to test). Możesz zaznaczyć odpowiedź albo wpisać swoją. Odwrót: klucz, wyjaśnienie każdej odpowiedzi, ramka „Uwaga” przy spornych kluczach i źródło. Nowa karta: „Powtórz” i „Trudne” – wraca jeszcze w tej sesji, „Dobrze” – jutro, „Łatwe” – za 3 dni. Potem odstępy rosną według algorytmu FSRS (jak w Anki), ale przed etapem najwyżej do ${maxIvl(now())} dni (ok. 1/3 czasu, jaki został), więc każda karta z jego zakresu wróci przed nim jeszcze kilka razy. Limit zmienisz w Ustawieniach.</p>${fcHTML()}
+  <p class="lead">Front: pytanie (z odpowiedziami a–d, jeśli to test). Możesz zaznaczyć odpowiedź albo wpisać swoją. Odwrót: klucz, wyjaśnienie każdej odpowiedzi, ramka „Uwaga” przy spornych kluczach i źródło. Na każdym przycisku widać, kiedy karta wróci. Nowa karta wraca w tej samej sesji po 1, 5 i 20 minutach, potem następnego dnia; pomylona – po 5 i 20 minutach i następnego dnia. Jak często karty wracają później, wybierasz poniżej w polu „Odstępy między powtórkami”.</p>${srsModeHTML()}${fcHTML()}
   <div class="card"><div class="row between"><b>Zestaw na sesję</b><span class="small muted">nowych dziś: ${S.day.newDone} / ${newLimit()}${S.settings.newPerDay === 'auto' ? ' (auto)' : ''} · <a href="#ustawienia">zmień</a></span></div>
   <div class="seg" id="presets"><button data-p="okr">Wszystko na okręgowy</button><button data-p="ctr">Wszystko na centralny</button><button data-p="o2">Tylko cz. II okręgowego</button><button data-p="kpp">KPP UE</button><button data-p="aut">Prognoza 2026/27</button></div>
   ${pstats.map(s => `<label class="ck deck" style="grid-template-columns:auto minmax(0,1fr) auto"><input type="checkbox" value="${s.p}" ${f.pools.includes(s.p) ? 'checked' : ''} ${s.total ? '' : 'disabled'}><span><b>${POOLS[s.p].n}</b><br><span class="small muted">${POOLS[s.p].d}</span><span class="bar" style="margin-top:6px;max-width:320px"><i style="width:${pct(s.seen, s.total)}%"></i></span></span><span class="small mono" style="text-align:right">${s.total}<br><span class="muted">${s.due ? s.due + ' do powt.' : s.seen + ' przer.'}</span></span></label>`).join('')}
@@ -537,6 +542,7 @@ function sessQueue(f) {
 function newLimit() { const v = S.settings.newPerDay; if (v !== 'auto' && v) return +v; const ex = nextExam(now()), target = ex === examDates().okr ? 1 : 2; return Math.max(15, Math.min(150, planNew(c => lvlRank[c.lvl] <= target).per)); }
 function sessSummary() { const f = SESS && SESS.f; const fc = forecast(f ? (c => filterCard(c, f)) : null, 2); return `Jutro w tym zestawie do powtórki: ${fc[1]} ${plural(fc[1], 'karta', 'karty', 'kart')}. Karty, których nie umiałeś, wracały w tej sesji aż do skutku, a od jutra wrócą w krótkim odstępie.`; }
 function vSesja(app, a, b) {
+  srsReschedule();
   rollDay();
   if (!SESS) {
     let f = { ...(S.settings.fz || { pools: ['szk', 'okr1', 'okr2'] }) };
@@ -616,7 +622,7 @@ function gradeHTML(c) {
   else if (s.typed) { const m = scoreOpen(c.id, s.typed, c.a); sug = m >= .8 ? 'g3' : m >= .45 ? 'g2' : 'g1'; }
   const st = S.cards[c.id];
   const B = [['g1', 'bad', 'Powtórz'], ['g2', 'mid', 'Trudne'], ['g3', 'ok', 'Dobrze'], ['g4', 'easy', 'Łatwe']];
-  return `<div class="grade g4b">${B.map(([cl, r, l], i) => `<button class="${cl} ${sug === cl ? 'sug' : ''}" data-r="${r}"><b>${l}</b><span>${ivlLabel(st, r, c)}</span><kbd>${i + 1}</kbd></button>`).join('')}</div><div class="keys">„Powtórz” – nie wiedziałeś albo zgadywałeś; karta wróci jeszcze w tej sesji (przy nowej karcie także „Trudne”). „Trudne” – pamiętałeś, ale z wysiłkiem lub częściowo. Przy pytaniu testowym jedna zła litera = „Powtórz”.</div>`;
+  return `<div class="grade g4b">${B.map(([cl, r, l], i) => `<button class="${cl} ${sug === cl ? 'sug' : ''}" data-r="${r}"><b>${l}</b><span>${ivlLabel(st, r, c)}</span><kbd>${i + 1}</kbd></button>`).join('')}</div><div class="keys">„Powtórz” – nie wiedziałeś albo zgadywałeś; karta wróci za kilka minut, w tej samej sesji. „Trudne” – pamiętałeś, ale z wysiłkiem lub częściowo. Przy pytaniu testowym jedna zła litera = „Powtórz”.</div>`;
 }
 function bindCard(app, c) {
   const s = SESS;
@@ -632,7 +638,7 @@ function bindCard(app, c) {
     if ((r === 'ok' || r === 'easy') && c.k !== 'mc' && s.typed && scoreOpen(c.id, s.typed, c.a) < .8) setAcc(c.id, s.typed, true);
     if (s.isNew.has(c.id)) { S.day.newDone++; s.isNew.delete(c.id); touch('meta'); }
     s.done++; if (r !== 'bad') s.ok++;
-    if (S.cards[c.id].due <= t) { const k = s.again.filter(x => x === c.id).length; if (k < 3) { s.again.push(c.id); s.q.splice(Math.min(s.q.length, s.i + 4 + 3 * k), 0, c); } }
+    { const ns = S.cards[c.id], w = ns.due - t; if (ns.lrn && w <= 30 * 60000) { s.again.push(c.id); s.q.splice(Math.min(s.q.length, s.i + 1 + (w <= 3 * 60000 ? 4 : w <= 10 * 60000 ? 7 : 12)), 0, c); } }
     save(c.id); s.i++; s.back = false; s.sel = new Set(); s.typed = ''; renderCard(app);
   }
   s.flip = flip; s.grade = grade;
@@ -1239,13 +1245,12 @@ function vUstawienia(app) {
   app.innerHTML = `<h1>Ustawienia</h1><div class="card"><h3>Wygląd</h3><p class="small">Kurs ma nową grafikę („Błękit ONZ”). Poprzednią („akt praw”) możesz przywrócić w każdej chwili – treść i postęp są te same.</p><div class="seg" id="skin"><button data-s="onz">Nowa grafika</button><button data-s="old">Stara grafika</button></div></div><div class="card"><h3>Fiszki</h3>
   <div class="grid g2"><label><span class="small muted">Nowe karty dziennie</span><select id="npm"><option value="auto" ${v === 'auto' ? 'selected' : ''}>automatycznie – tyle, żeby zdążyć przed etapem (teraz ${newLimit()})</option><option value="n" ${v !== 'auto' ? 'selected' : ''}>stała liczba</option></select></label>
   <label><span class="small muted">Stała liczba</span><input type="number" id="npd" min="5" max="300" value="${v === 'auto' ? pn.per : v}" ${v === 'auto' ? 'disabled' : ''}></label>
-  <label><span class="small muted">Najdłuższy odstęp między powtórkami</span><select id="mxi">${[['auto', `automatycznie – ok. 1/3 czasu do etapu, min. 5 dni (teraz ${maxIvl(now())} dni)`], ['3', '3 dni'], ['5', '5 dni'], ['7', '7 dni'], ['14', '14 dni'], ['30', '30 dni'], ['365', 'bez limitu']].map(([x, l]) => `<option value="${x}" ${String(S.settings.maxIvl || 'auto') === x ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-  <label><span class="small muted">Docelowa skuteczność przypominania</span><select id="ret">${[[.85, '85% – mniej powtórek'], [.9, '90% – zalecane'], [.95, '95% – najwięcej powtórek, przed samym etapem']].map(([x, l]) => `<option value="${x}" ${ret === x ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+  ${srsModeHTML()}</div>
   <p class="small muted">Do etapu ${target === 1 ? 'okręgowego' : 'centralnego'}: ${Math.max(0, daysTo(ex))} dni. Nieprzerobionych kart z tego zakresu: ${pn.fresh} – żeby skończyć 4 dni przed etapem, potrzeba ok. ${pn.per} nowych dziennie. Odstępy liczy FSRS: wyższa skuteczność = krótsze odstępy i więcej powtórek.</p>
   <button class="btn pri" id="sv">Zapisz</button></div>
   <div class="card"><h3>Kopia postępu</h3><p class="small">Postęp ${SY.db ? 'synchronizuje się z Twoim kontem Claude' : 'jest zapisany tylko w tej przeglądarce'}. Możesz zapisać go do pliku i wczytać na innym urządzeniu.</p><div class="row"><button class="btn" id="ex">Pobierz kopię</button><label class="btn">Wczytaj kopię<input type="file" id="im" accept=".json" hidden></label><button class="btn red" id="rs">Wyczyść postęp</button></div></div>`;
   $('#npm').onchange = () => { $('#npd').disabled = $('#npm').value === 'auto'; };
-  $('#sv').onclick = () => { S.settings.newPerDay = $('#npm').value === 'auto' ? 'auto' : Math.max(5, Math.min(300, +$('#npd').value || 40)); S.settings.ret = +$('#ret').value || .9; const mx = $('#mxi').value, chg = mx !== String(S.settings.maxIvl || 'auto'); S.settings.maxIvl = mx === 'auto' ? 'auto' : +mx; if (chg) { const k = capExisting(); if (k) { for (let i = 0; i < NSH; i++) touch('c' + i); toast(`Skrócono odstępy ${k} kart`); } } save(); touch('meta'); toast('Zapisano'); vUstawienia(app); };
+  $('#sv').onclick = () => { S.settings.newPerDay = $('#npm').value === 'auto' ? 'auto' : Math.max(5, Math.min(300, +$('#npd').value || 40)); save(); touch('meta'); toast('Zapisano'); vUstawienia(app); };
   $('#ex').onclick = async () => { S.lastExport = now(); persist(); const blob = new Blob([JSON.stringify(S)], { type: 'application/json' }); const name = `owpc-postep-${new Date().toISOString().slice(0, 10)}.json`; try { const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; if (dl) { await dl.save({ filename: name, data: blob }); return; } } catch (e) {} const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); };
   $('#im').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const s = JSON.parse(await f.text()); if (!s.cards) throw 0; S = Object.assign(blank(), s); persist(); for (let i = 0; i < NSH; i++) touch('c' + i); touch('meta'); toast('Wczytano kopię'); } catch (err) { toast('To nie jest plik kopii kursu'); } };
   $('#rs').onclick = () => ask('Na pewno usunąć cały postęp (fiszki, testy, lekcje)?', 'Usuń postęp', () => { S = blank(); persist(); for (let i = 0; i < NSH; i++) touch('c' + i); touch('meta'); toast('Wyczyszczono'); });
@@ -1262,7 +1267,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261123b')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261205a')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
