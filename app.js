@@ -15,6 +15,10 @@ const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { c
 const pick = (a, n) => shuffle(a).slice(0, n);
 const plural = (n, a, b, c) => n === 1 ? a : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? b : c;
 const fold = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/<[^>]+>/g, ' ');
+// błąd skryptu widoczny jako komunikat, a nie cicha awaria (zasada wspólna kursów)
+let errShown = 0;
+window.addEventListener('error', e => { if (!e || !e.message || /^Script error/.test(e.message) || /ResizeObserver/.test(e.message)) return; if (Date.now() - errShown < 8000) return; errShown = Date.now(); try { toast('Błąd aplikacji: ' + String(e.message).slice(0, 90) + ' – odśwież stronę; postęp jest zapisany.'); } catch (x) {} });
+window.addEventListener('unhandledrejection', e => { const m = e && e.reason && (e.reason.message || String(e.reason)); if (!m || Date.now() - errShown < 8000 || /abort|network|fetch/i.test(m)) return; errShown = Date.now(); try { toast('Błąd aplikacji: ' + String(m).slice(0, 90)); } catch (x) {} });
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2400); }
 
 /* ---------- stan i zapis ---------- */
@@ -180,7 +184,7 @@ function buildCards() {
   const C = [];
   for (const m of D.mc) C.push({ ...m, k: 'mc', ans: m.k, pool: m.st === 'szk' ? 'szk' : m.st === 'okr1' ? 'okr1' : m.st === 'aut' ? 'aut' : (m.t === 'KPP' ? 'kpp' : 'new'), lvl: m.st === 'szk' ? 'szk' : m.st === 'okr1' ? 'okr' : (m.lvl || 'szk') });
   for (const o of D.op) C.push({ ...o, k: 'op', pool: o.st === 'okr2' ? 'okr2' : o.st === 'aut' ? 'aut' : 'ctr', lvl: o.st === 'okr2' ? 'okr' : o.st === 'aut' ? (o.lvl || 'okr') : 'ctr', src: sheetLabel(o.sid) + ' · zad. ' + o.no + ' – ' + o.tt, mapimg: o.ty === 'mapa' && o.st === 'aut' ? 1 : 0 });
-  for (const q of D.qz) C.push({ id: q.id, k: 'qz', pool: 'qz', lvl: 'ctr', t: q.t, q: q.q, a: q.a, cat: q.cat, src: `Quiz finałowy ${q.ed} OWPC (${q.yr}), kat. ${q.cn}: ${q.cat}` });
+  for (const q of D.qz) C.push({ id: q.id, k: 'qz', pool: 'qz', lvl: 'ctr', t: q.t, q: q.q, a: q.a, u: q.u, cat: q.cat, src: `Quiz finałowy ${q.ed} OWPC (${q.yr}), kat. ${q.cn}: ${q.cat}` });
   for (const b of D.basic) C.push({ id: b.id, k: 'bc', pool: b.lvl === 'ctr' ? 'kpp' : 'bc', lvl: b.lvl, t: b.t, q: b.f, a: b.b, e: b.x, img: b.img, l: b.l, tg: b.tg || [] });
   if (D.kpp) {
     for (const a of D.kpp.arts) {
@@ -196,7 +200,15 @@ function buildCards() {
     }
     D.mapa.seats.forEach((s, i) => C.push({ id: 'M-X' + (i + 1), k: 'bc', pool: 'map', lvl: 'okr', t: 'MAP', q: `Siedziba: ${s.org} – miasto, państwo i nr na mapie?`, a: `${s.city}; ${(D.mapa.states.find(x => x.n === s.n) || {}).name || ''} (nr ${s.n})`, e: '' }));
   }
-  CARDS = C; CI = {}; for (const c of C) CI[c.id] = c;
+  // pola odpowiedzi kart mapy (interaktywne testy)
+  if (D.mapa) for (const c of C) {
+    const m = /^M-([NSX])(\d+)$/.exec(c.id); if (!m) continue;
+    if (m[1] === 'X') { const x = D.mapa.seats[+m[2] - 1], st = stN(x.n) || {}; c.f = [{ l: 'miasto', k: [x.city], m: 'txt' }, { l: 'państwo', k: st.names || [st.name], m: 'txt' }, { l: 'nr na mapie', k: [String(x.n)], m: 'map' }]; continue; }
+    const st = stN(m[2]); if (!st) continue;
+    if (m[1] === 'N') c.f = [{ l: 'państwo', k: st.names || [st.name], m: 'txt' }, { l: 'stolica', k: st.caps || [st.cap], m: 'txt' }];
+    else c.f = [{ l: 'nr na mapie', k: [String(st.n)], m: 'map' }, { l: 'stolica', k: st.caps || [st.cap], m: 'txt' }, { l: 'rok wejścia do NATO', k: st.nato ? ((st.org && st.org.nato.a) || [String(st.nato)]).filter(x => x !== 'nie') : ['nie należy'], m: st.nato ? 'num' : 'txt' }, { l: 'rok wejścia do Wspólnot / UE', k: st.ue ? ((st.org && st.org.ue.a) || [String(st.ue)]).filter(x => x !== 'nie' && x !== 'kandydat') : [st.cand ? 'nie należy (kandydat)' : 'nie należy'], m: st.ue ? 'num' : 'txt' }];
+  }
+  CARDS = C; CI = {}; for (const c of C) CI[c.id] = c; SHEETS = null; TASKX = null;
 }
 function accLine(s) { return `NATO: ${s.nato || 'nie'} · Wspólnoty/UE: ${s.ue || (s.cand ? 'kandydat' : 'nie')} · Rada Europy: ${s.re || 'nie'}${s.note ? ' · ' + s.note : ''}`; }
 function sheetLabel(sid) { const [y, p, q] = sid.split('_'); if (p === 'aut') return 'Zadanie autorskie – prognoza XIV OWPC (2026/27), wzór: ' + ({ okr: 'okręgowy cz. II', okr3: 'okręgowy cz. II (zestaw 2)', map: 'okręgowy cz. II – część z mapą', src: 'okręgowy cz. II – teksty źródłowe', ctr: 'centralny cz. I', kpp: 'centralny cz. II (KPP UE)' }[q] || ''); const ed = { 2013: 'I', 2014: 'II', 2015: 'III', 2016: 'IV', 2017: 'V', 2018: 'VI', 2019: 'VII', 2020: 'VIII', 2021: 'IX', 2022: 'X', 2023: 'XI', 2024: 'XII', 2025: 'XIII' }[y]; return `${{ okr2: 'Okręgowy cz. II', ctr1: 'Centralny cz. I', ctr2: 'Centralny cz. II' }[p]} ${ed} OWPC (${y}/${String(+y.slice(2) + 1).padStart(2, '0')})`; }
@@ -207,30 +219,30 @@ const NAV = [
   ['', 'Start', '<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/>'],
   ['analiza', 'Analiza', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
   ['lekcje', 'Lekcje', '<path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/>'],
+  ['schematy', 'Schematy', '<path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="16" r="3"/>'],
   ['fiszki', 'Fiszki', '<rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 2h12a2 2 0 0 1 2 2v12"/>'],
   ['testy', 'Testy', '<path d="M9 11l2 2 4-4M5 3h14v18H5z"/>'],
-  ['arkusze', 'Arkusze', '<path d="M6 2h9l5 5v15H6zM14 2v6h6"/>'],
   ['mapa', 'Mapa', '<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3zM9 3v15M15 6v15"/>'],
   ['szukaj', 'Szukaj', '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'],
 ];
 const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 function navHTML() {
   const cur = (location.hash.replace(/^#\/?/, '').split(/[-/]/)[0] || ''); 
-  const map = { lekcja: 'lekcje', sesja: 'fiszki', test: 'testy', trening: 'testy', wynik: 'testy', arkusz: 'arkusze', quiz: 'testy' };
+  const map = { lekcja: 'lekcje', sesja: 'fiszki', test: 'testy', trening: 'testy', wynik: 'testy', arkusz: 'testy', arkusze: 'testy', quiz: 'testy' };
   const act = map[cur] ?? cur;
   $('#tabs').innerHTML = NAV.map(([h, n]) => `<a href="#${h}" class="${act === h ? 'on' : ''}">${n}</a>`).join('');
-  const bot = [NAV[0], NAV[2], NAV[3], NAV[4], ['wiecej', 'Więcej', '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
-  $('#bottom').innerHTML = bot.map(([h, n, p]) => `<a href="#${h}" class="${act === h || (h === 'wiecej' && ['analiza', 'arkusze', 'mapa', 'szukaj', 'wiecej'].includes(act)) ? 'on' : ''}">${svg(p)}<span>${n}</span></a>`).join('');
+  const nv = k => NAV.find(n => n[0] === k); const bot = [nv(''), nv('lekcje'), nv('fiszki'), nv('testy'), ['wiecej', 'Więcej', '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
+  $('#bottom').innerHTML = bot.map(([h, n, p]) => `<a href="#${h}" class="${act === h || (h === 'wiecej' && ['analiza', 'mapa', 'szukaj', 'wiecej', 'schematy'].includes(act)) ? 'on' : ''}">${svg(p)}<span>${n}</span></a>`).join('');
 }
 function route() {
   const h = location.hash.replace(/^#\/?/, ''); const parts = h.split(/[-/]/); const p = parts[0] === 'start' ? '' : parts[0]; const a = parts[1], b = parts.slice(2).join('-');
-  if (RUN && p !== 'test') { const tgt = location.hash; history.replaceState(null, '', '#test'); ask('Przerwać test? Odpowiedzi zostaną utracone.', 'Przerwij test', () => { stopRun(); location.hash = tgt; }); return; }
+  if (RUN && p !== 'test') pauseRun();   // wyjście z testu = pauza (test zapisany, do wznowienia)
   if (p !== 'quiz') { if (QZ && QZ.timer) clearInterval(QZ.timer); QZ = null; }
   if (p !== 'sesja') SESS = null;
   if (p !== 'trening') TRN = null;
   ROUTE = h; navHTML(); $('#app').onclick = null;
   const app = $('#app');
-  const V = { '': vHome, analiza: vAnaliza, lekcje: vLekcje, lekcja: vLekcja, fiszki: vFiszki, sesja: vSesja, testy: vTesty, trening: vTrening, test: vTest, wynik: vWynik, quiz: vQuiz, arkusze: vArkusze, arkusz: vArkusz, mapa: vMapa, szukaj: vSzukaj, wiecej: vWiecej, ustawienia: vUstawienia };
+  const V = { '': vHome, analiza: vAnaliza, lekcje: vLekcje, lekcja: vLekcja, fiszki: vFiszki, sesja: vSesja, testy: vTesty, trening: vTrening, test: vTest, wynik: vWynik, quiz: vQuiz, arkusze: vArkusze, arkusz: vArkusz, mapa: vMapa, szukaj: vSzukaj, wiecej: vWiecej, ustawienia: vUstawienia, schematy: vSchematy };
   (V[p] || vHome)(app, a, b);
   if (!p || !['sesja', 'test', 'quiz'].includes(p)) window.scrollTo(0, 0);
 }
@@ -263,7 +275,7 @@ function vHome(app) {
     <div>
       <div class="eyebrow">Olimpiada Wiedzy o Prawach Człowieka w Świecie Współczesnym · COPTIOSH</div>
       <h1>Kurs na <em>pierwsze miejsce</em> w XIV edycji</h1>
-      <p class="lead">Wszystkie arkusze z 13 edycji (szkolne, okręgowe i centralne) zamienione na fiszki z kluczem i wyjaśnieniem, lekcje według programu, generator testów w formacie każdego etapu i analiza tego, co naprawdę się punktuje.</p>
+      <p class="lead">Wszystkie arkusze z 13 edycji (szkolne, okręgowe i centralne) do rozwiązania na ekranie i jako fiszki z kluczem i wyjaśnieniem, spis powtarzających się schematów pytań, lekcje według programu, generator testów w formacie każdego etapu.</p>
       <div class="row"><a class="btn pri big" href="#sesja">Powtórka na dziś</a><a class="btn big" href="#testy">Test próbny</a><a class="btn big" href="#analiza">Co jest na którym etapie</a></div>
     </div>
     <div class="count">
@@ -280,23 +292,26 @@ function vHome(app) {
     <div class="card kpi"><div class="n">${st.mast}</div><div class="l">kart opanowanych (odstęp ≥ 14 dni)</div></div>
     <div class="card kpi"><div class="n">${lessonsDone}<span class="small muted"> / ${D.lessons.length}</span></div><div class="l">lekcji przeczytanych</div></div>
   </div>
+  ${runBanner()}
   ${backupHTML()}
   ${todayHTML()}
   <h2>Plan do etapu okręgowego</h2>
   ${planHTML(dOkr)}
   <h2>Na skróty</h2>
   <div class="grid g3">
+    <a class="tile" href="#schematy"><b>Schematy pytań</b><span>co się powtarza w arkuszach 2013–2025: ${D.schemy ? D.schemy.sch.length : ''} schematów, ściąga z kluczem i test z każdego</span></a>
     <a class="tile" href="#lekcje"><b>Lekcje i ściągi</b><span>${D.lessons.length} lekcji według działów I–III programu i programu zmiennego (KPP UE)</span></a>
     <a class="tile" href="#fiszki"><b>Fiszki z arkuszy</b><span>${CARDS.length} kart: pytanie z odpowiedziami na froncie, klucz i wyjaśnienie na odwrocie</span></a>
     <a class="tile" href="#testy"><b>Generator testów</b><span>szkolny, okręgowy cz. I i II, centralny cz. I i II, quiz finałowy na czas</span></a>
-    <a class="tile" href="#arkusze"><b>Arkusze oryginalne</b><span>${D.sheets.length} arkuszy cz. II okręgowego i centralnego z kluczami</span></a>
+    <a class="tile" href="#testy"><b>Arkusze archiwalne</b><span>wszystkie ${allSheets().filter(s => s.part !== 'aut').length} testy organizatora z lat 2013–2025 do rozwiązania na ekranie, z zegarem i kluczem</span></a>
     <a class="tile" href="#mapa"><b>Mapa Europy</b><span>własna mapa w numeracji organizatora; trening: stolice i lata wejścia do NATO, UE, RE, euro, Schengen, ONZ</span></a>
     <a class="tile" href="#analiza"><b>Analiza etapów</b><span>co i jakie zadania są na okręgowym, a co na centralnym</span></a>
     <a class="tile" href="#lekcja-L29"><b>Prognoza 2026/27</b><span>tendencje z 13 edycji i ${CARDS.filter(c => c.pool === 'aut').length} pytań i zadań autorskich (rocznice, aktualności, KPP)</span></a>
     <a class="tile" href="#sesja-p-aut"><b>Fiszki: prognoza</b><span>pytania autorskie w formacie testu i zadań otwartych każdego etapu</span></a>
   </div>
   ${lastT.length ? `<h2>Ostatnie testy</h2><div class="card">${lastT.map(testRow).join('')}</div>` : ''}
-  <p class="small muted" style="margin-top:28px">Stan materiałów: ${fmtDate(Date.parse(D.built))}. Fakty bieżące (szefowie instytucji) sprawdzone w XI 2026 – przed etapem przejrzyj fiszki z oznaczeniem „aktualne”.</p>`;
+  <p class="small muted" style="margin-top:28px">Stan materiałów: ${fmtDate(Date.parse(D.built))}. Fakty bieżące (szefowie instytucji, liczby państw, ratyfikacje) sprawdzone 13 XII 2026 r. na stronach urzędowych – pytania o „obecny stan” w testach pytają o stan na ten dzień, a klucz z roku testu jest w notce „Uwaga”.</p>`;
+  bindBanner(app);
 }
 /* ---------- plan dnia: najsłabsze tematy ważone częstością na etapie ---------- */
 function weakTopics() {
@@ -361,7 +376,7 @@ function planHTML(dOkr) {
     ['16–18 XII', 'Lekkie powtórki, ściągi: komitety traktatowe, Konstytucja (artykuły), lata dokumentów, NATO/UE, siedziby.', ['lekcje']],
     ['19 XII', 'Etap okręgowy. Cz. I: 40 pytań, każde 0/1 – zaznacz wszystkie poprawne i wpisz ich liczbę w kratce.', []],
   ];
-  return `<div class="card"><table class="plantab"><tbody>${rows.map(r => `<tr><td class="mono" style="white-space:nowrap;width:120px">${r[0]}</td><td>${r[1]}</td><td style="width:1%;white-space:nowrap">${r[2].map(x => `<a class="btn sm" href="#${x}">${NAV.find(n => n[0] === x)[1]}</a>`).join(' ')}</td></tr>`).join('')}</tbody></table>
+  return `<div class="card"><table class="plantab"><tbody>${rows.map(r => `<tr><td class="mono" style="white-space:nowrap;width:120px">${r[0]}</td><td>${r[1]}</td><td style="width:1%;white-space:nowrap">${r[2].map(x => `<a class="btn sm" href="#${x === 'arkusze' ? 'testy' : x}">${(NAV.find(n => n[0] === x) || [x, { arkusze: 'Arkusze', quiz: 'Quiz' }[x] || x])[1]}</a>`).join(' ')}</td></tr>`).join('')}</tbody></table>
   <p class="small muted" style="margin:10px 0 0">Po 19 XII plan przełącza się na etap centralny: dział III, KPP UE (40 pkt w cz. II!) i quiz finałowy.</p></div>`;
 }
 function testRow(t) { return `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><b>${esc(t.title)}</b> <span class="muted small">· ${fmtShort(t.date)}</span></span><span class="mono">${fmtPts(t.score)} / ${t.max} pkt (${pct(t.score, t.max)}%)</span></div>`; }
@@ -460,6 +475,7 @@ function vLekcje(app) {
   for (const l of D.lessons) (groups[l.grp] || (groups[l.grp] = [])).push(l);
   app.innerHTML = `<div class="eyebrow">Moduł merytoryczny</div><h1>Lekcje i ściągi</h1>
   <p class="lead">Lekcje według stałego programu (działy I–III) i programu zmiennego. Każda kończy się ściągą do druku i przyciskami do fiszek i testu z tematu.</p>
+  <a class="tile" href="#schematy" style="margin:6px 0 14px"><b>Zacznij od schematów pytań</b><span>${D.schemy ? D.schemy.sch.length : ''} powtarzających się typów pytań z 13 lat arkuszy – ściąga z kluczem i test z każdego. Lekcje to teoria do tych schematów.</span></a>
   <div class="row noprint" style="margin:-4px 0 8px"><button class="btn" id="pdfO">PDF: ściągi na okręgowy</button><button class="btn" id="pdfA">PDF: wszystkie ściągi</button><span class="small muted">ze spisem treści i numerami stron · każda lekcja ma też własny PDF (ściąga + lekcja)</span></div>
   ${D.lessons.length ? '' : '<div class="card empty">Lekcje są w przygotowaniu.</div>'}
   ${Object.keys(GRP).filter(g => groups[g]).map(g => `<h2>${GRP[g]}</h2><div class="toc">${groups[g].map(l => `<a href="#lekcja-${l.id}"><span class="no">${l.id}</span><span><b>${esc(l.title)}</b><span class="mt">${esc(l.prog)} · ${l.min} min · ${l.t.map(tname).join(', ')}</span></span><span class="done-dot ${S.lessons[l.id] ? 'on' : ''}">${S.lessons[l.id] ? '✓' : ''}</span></a>`).join('')}</div>`).join('')}`;
@@ -685,6 +701,7 @@ function migSettings() { const st = S.settings; if (!st._srs2) { if (st.newPerDa
 function rescoreTests(notify) {
   let up = 0, ch = 0;
   for (const t of S.tests || []) {
+    if (t.v === 2) continue;
     let dirty = false;
     for (const r of t.res || []) {
       const c = CI[r.id]; if (!c) continue;
@@ -704,7 +721,7 @@ const PRESETS = [
   { kind: 'okrsim', title: 'Pełna symulacja okręgowego', desc: 'cz. I (40 pytań, 40 min) → cz. II (zadania + mapa, 40 min) · wynik łączny / 80', real: 'Jak 19 XII: po cz. I widzisz, czy przekroczyłbyś próg 16 pkt, potem rozwiązujesz cz. II. Suma obu części decyduje o awansie (min. 40 / 80 i limit miejsc w okręgu).', mins: 40, pri: 1 },
   { kind: 'szk', title: 'Etap szkolny', desc: '40 pytań wielokrotnego wyboru z działu I · 40 min · awans od 20 pkt', real: 'Kolejność i proporcje tematów jak w losowym arkuszu z lat 2023–2025; pytania z innych edycji i autorskie.', mins: 40 },
   { kind: 'okr1', title: 'Okręgowy – część I', desc: '40 pytań wielokrotnego wyboru z działów I–II · 40 min · punkt tylko za komplet liter', real: 'Do cz. II przechodzi 12 najlepszych w okręgu (min. 16 pkt) – w praktyce trzeba zwykle znacznie więcej. Układ jak w losowym arkuszu 2021–2025: najpierw Polska i pojęcia, potem ONZ, komitety, dzieci i mniejszości, na końcu Europa, NGO i świat. Pytania z innych edycji (ok. 50%), szkolne (15%) i autorskie/aktualne (35%).', mins: 40, pri: 1 },
-  { kind: 'okr2', title: 'Okręgowy – część II', desc: 'cz. A: zadania otwarte (ok. 30 pkt) + cz. B: mapa (ok. 10 pkt) · 40 min', real: 'Te same typy zadań co w arkuszu 2023, 2024 lub 2025: szefowie instytucji (stan na XI 2026), komitety traktatowe, generacje praw, NGO – siedziba i rok, skróty i kadencje, Konstytucja, mapa. Całe zadania z innych lat i autorskie.', mins: 40, pri: 1 },
+  { kind: 'okr2', title: 'Okręgowy – część II', desc: 'cz. A: zadania otwarte (ok. 30 pkt) + cz. B: mapa (ok. 10 pkt) · 40 min', real: 'Te same typy zadań co w arkuszu 2023, 2024 lub 2025: szefowie instytucji (stan na 13 XII 2026), komitety traktatowe, generacje praw, NGO – siedziba i rok, skróty i kadencje, Konstytucja, mapa. Całe zadania z innych lat i autorskie.', mins: 40, pri: 1 },
   { kind: 'aut', title: 'Prognoza 2026/27 – okręgowy', desc: '24 pytania testowe + 16 pkt zadań otwartych, wyłącznie pytania autorskie', real: 'Ułożone według tendencji z 13 edycji: rocznice 2026, aktualni szefowie instytucji, zmiany prawa, „pewniaki”.', mins: 40 },
   { kind: 'ctr1', title: 'Centralny – część I', desc: 'mapa + zadania otwarte z działów I–III · 50 pkt / 50 min', real: 'Układ arkusza 2024 lub 2025 (mapa na początku), całe zadania z innych lat i autorskie.', mins: 50 },
   { kind: 'ctr2', title: 'Centralny – część II: KPP UE', desc: 'program zmienny 2026/27 · 40 pkt / 40 min', real: 'Artykuły, tytuły, historia i moc prawna Karty praw podstawowych UE.', mins: 40 },
@@ -720,7 +737,10 @@ function vTesty(app, all) {
   const kinds = Object.keys(KIND_N).filter(k => S.tests.some(x => x.kind === k));
   app.innerHTML = `<div class="eyebrow">Sprawdzanie wiedzy</div><h1>Testy próbne</h1>
   <div class="card trn-card"><b>Tryb rozwiązywania</b><div class="seg" id="tmode" style="margin:8px 0 6px"><button data-m="test">Testowy – odpowiedzi na końcu</button><button data-m="tren">Treningowy – odpowiedzi od razu</button></div><p class="small muted" style="margin:0" id="tmoded"></p></div>
-  <p class="lead">Każdy test ma format prawdziwego etapu: ten sam czas, punktacja i układ tematów co wylosowany arkusz z ostatnich lat, ale z innymi pytaniami – z pozostałych edycji i autorskimi. Pytania, które już widziałeś w testach, losują się rzadziej. Oryginalne arkusze z każdego roku są w zakładce <a href="#arkusze">Arkusze</a>.</p>
+  ${runBanner()}
+  <details class="tstage" id="archd" ${S.settings.tdArch !== 0 ? 'open' : ''}><summary><b>Arkusze archiwalne 2013–2025</b><span class="small muted">wszystkie oryginalne testy organizatora, do rozwiązania na ekranie</span></summary><div style="padding:0 16px 16px"><p class="small muted" style="margin-top:0">Każdy arkusz jest przepisany na zadania z polami odpowiedzi – bez zdjęć stron. Mapę, chronologie i zadania „zaznacz” rozwiązujesz klikając. Wynik liczy aplikacja według klucza organizatora (z poprawkami opisanymi przy pytaniach); skan oryginału jest na stronie arkusza pod przyciskiem „Pokaż oryginał”.</p><div id="arch">${archiveHTML()}</div></div></details>
+  <h2 style="margin-top:26px">Testy próbne</h2>
+  <p class="lead">Każdy test próbny ma format prawdziwego etapu: ten sam czas, punktacja i układ tematów co wylosowany arkusz z ostatnich lat, ale z innymi pytaniami – z pozostałych edycji i autorskimi. Pytania, które już widziałeś w testach, losują się rzadziej.</p>
   ${stage('Etap okręgowy', dO >= 0 ? `sobota 19 XII 2026 · za ${dO} ${plural(dO, 'dzień', 'dni', 'dni')}` : 'odbył się 19 XII 2026', ['okrsim', 'okr1', 'okr2', 'aut'], dO >= 0)}
   ${stage('Etap centralny', `sobota 5 VI 2027${dC >= 0 ? ` · za ${dC} dni` : ''}`, ['ctr1', 'ctr2', 'quiz'], dO < 0)}
   ${stage('Etap szkolny', 'odbył się 6 XI 2026 – do rozgrzewki', ['szk'], false)}
@@ -732,7 +752,8 @@ function vTesty(app, all) {
   <h2>Historia wyników</h2>
   ${hist.length ? `${kinds.length ? `<div class="card tw"><table class="thist"><thead><tr><th>Rodzaj</th><th>Podejść</th><th>Ostatni</th><th>Średnio</th><th>Najlepszy</th></tr></thead><tbody>${simPairs().length ? (() => { const P = simPairs().map(x => x.sum); return `<tr><td><b>Pełna symulacja okręgowego</b> <span class="small muted">/ 80</span></td><td class="mono">${P.length}</td><td class="mono">${fmtPts(P[P.length - 1])}</td><td class="mono">${fmtPts(Math.round(P.reduce((a, b) => a + b, 0) / P.length * 2) / 2)}</td><td class="mono">${fmtPts(Math.max(...P))}</td></tr>`; })() : ''}${kinds.map(k => { const L = S.tests.filter(x => x.kind === k), P = L.map(x => pct(x.score, x.max)); return `<tr><td><b>${KIND_N[k]}</b></td><td class="mono">${L.length}</td><td class="mono">${P[P.length - 1]}%</td><td class="mono">${Math.round(P.reduce((a, b) => a + b, 0) / P.length)}%</td><td class="mono">${Math.max(...P)}%</td></tr>`; }).join('')}</tbody></table></div>` : ''}
   <div class="card">${(all ? hist : hist.slice(0, 8)).map(t => `<a href="#wynik-${t.id}" style="text-decoration:none;color:inherit">${testRow(t)}</a>`).join('')}${!all && hist.length > 8 ? `<button class="btn sm" id="hall" style="margin-top:10px">Pokaż wszystkie (${hist.length})</button>` : ''}</div>` : '<p class="muted">Jeszcze nie ma wyników.</p>'}`;
-  bindSkinAndMode();
+  bindSkinAndMode(); bindBanner(app); bindArchive(app);
+  $('#archd').addEventListener('toggle', e => { S.settings.tdArch = e.target.open ? 1 : 0; persist(); });
   $$('#app [data-k]').forEach(b => b.onclick = () => { const p = PRESETS.find(x => x.kind === b.dataset.k); if (p.kind === 'quiz') go('#quiz'); else startTest({ ...p }); });
   const ha = $('#hall'); if (ha) ha.onclick = () => vTesty(app, true);
   $('#cgo').onclick = () => startTest({ kind: 'custom', title: 'Test własny', pool: $('#cpool').value, topics: $('#ctop').value ? [$('#ctop').value] : null, n: Math.max(5, Math.min(80, +$('#cn').value || 20)), bad: $('#cbad').checked, mins: 0 });
@@ -803,77 +824,28 @@ function mapRowsB(n) {
   return [...pick(aut, nA).map(c => ({ id: c.id, pts: 1 })), ...pick(seats, nS).map(x => ({ id: 'M-X' + (x.i + 1), pts: 1 })), ...pick(st.filter(s => s.nato || s.ue), Math.ceil((n - nS) * .7)).map(s => ({ id: 'M-S' + s.n, pts: 1 })), ...pick(st, n - nS - Math.ceil((n - nS) * .7)).map(s => ({ id: 'M-N' + s.n, pts: 1 }))].slice(0, N);
 }
 function poolBy(fn) { return CARDS.filter(fn); }
-/* ---------- TRYB TRENINGOWY: pytania jedno pod drugim, odpowiedź od razu, ocena jak w Anki ---------- */
-const RES4 = ['bad', 'mid', 'ok', 'easy'], RESN = ['Powtórz', 'Trudne', 'Dobrze', 'Łatwe'];
+/* ---------- tryb treningowy: ten sam silnik co testy (zadanie → „Sprawdź”), bez ocen fiszek ---------- */
 function bindSkinAndMode() {
   const sk = $('#skin');
   if (sk) { const cur = () => document.documentElement.getAttribute('data-skin') === 'onz' ? 'onz' : 'old'; const upd = () => $$('#skin button').forEach(b => b.classList.toggle('on', b.dataset.s === cur())); $$('#skin button').forEach(b => b.onclick = () => { if (b.dataset.s === 'onz') document.documentElement.setAttribute('data-skin', 'onz'); else document.documentElement.removeAttribute('data-skin'); try { localStorage.setItem('owpc-skin', b.dataset.s); } catch (e) {} upd(); toast(b.dataset.s === 'onz' ? 'Nowa grafika' : 'Przywrócono starą grafikę'); }); upd(); }
   const tm = $('#tmode');
-  if (tm) { const upd = () => { const m = S.settings.tmode === 'tren' ? 'tren' : 'test'; $$('#tmode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); $('#tmoded').textContent = m === 'tren' ? 'Pytania jedno pod drugim; po zaznaczeniu odpowiedzi od razu widzisz klucz i wyjaśnienie i oceniasz, kiedy pytanie ma wrócić (jeśli zgadywałeś – „Powtórz”). Bez limitu czasu i bez wpisu do historii wyników.' : 'Jak na olimpiadzie: limit czasu, punktacja, klucz i wyjaśnienia dopiero po zakończeniu – wszystkie pytania jedno pod drugim.'; }; $$('#tmode button').forEach(b => b.onclick = () => { S.settings.tmode = b.dataset.m; save(); upd(); }); upd(); }
+  if (tm) { const upd = () => { const m = S.settings.tmode === 'tren' ? 'tren' : 'test'; $$('#tmode button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); $('#tmoded').textContent = m === 'tren' ? 'Bez limitu czasu: przy każdym zadaniu przycisk „Sprawdź” pokazuje klucz i wyjaśnienia. Trening nie zmienia fiszek i nie trafia do historii wyników – błędne pytania dodasz do powtórek jednym przyciskiem na końcu.' : 'Jak na olimpiadzie: limit czasu, punktacja, klucz i wyjaśnienia dopiero po oddaniu. Jedno zadanie na ekranie (albo wszystkie na jednej stronie), numery zadań u góry, przegląd przed oddaniem. Przerwany test zapisuje się i można go wznowić.'; }; $$('#tmode button').forEach(b => b.onclick = () => { S.settings.tmode = b.dataset.m; save(); upd(); }); upd(); }
 }
 function vTrening(app, a, b) {
-  rollDay();
-  if (!TRN) {
-    if (!(a === 't' && b)) { go('#testy'); return; }
-    const tp = b.split('-');
-    TRN = { ids: shuffle(CARDS.filter(c => c.k === 'mc' && c.ans && tp.includes(c.t))).slice(0, 40).map(c => c.id), st: {}, title: 'Trening z tematu: ' + tp.map(tname).join(', ') };
-  }
-  const T = TRN, ids = T.ids;
-  if (!ids.length) { app.innerHTML = `<div class="empty"><h2>Brak pytań w tym zakresie</h2><a class="btn pri" href="#testy">Wróć do testów</a></div>`; TRN = null; return; }
-  const item = (id, n) => {
-    const c = CI[id]; const head = x => `<div class="h"><span><b class="trn-no">${n + 1}</b> ${esc(tname(c.t))}</span><span>${esc(POOLS[c.pool] ? POOLS[c.pool].n : '')}${x}</span></div>`;
-    if (c.k !== 'mc' || !c.ans) return `<section class="tq trn-q trn-open" id="trq-${n}" data-id="${id}">${head('')}<div class="fq" style="font-size:18px">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}<div class="trn-o"><textarea class="trn-in" rows="2" placeholder="Twoja odpowiedź (możesz pominąć)"></textarea><div class="row" style="margin-top:8px"><button class="btn sm pri trn-show">Pokaż odpowiedź</button></div></div><div class="trn-fb"></div></section>`;
-    const multi = c.ans.length > 1;
-    return `<section class="tq trn-q" id="trq-${n}" data-id="${id}">${head(multi ? ' · kilka poprawnych' : '')}<div class="fq" style="font-size:18px">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}<div class="trn-o">${c.o.map((o, i) => `<button class="opt" data-l="${LET[i]}"><span class="l">${LET[i]}</span><span class="ot">${o}</span></button>`).join('')}</div>${multi ? '<div class="row" style="margin-top:8px"><button class="btn sm pri trn-chk">Sprawdź</button><span class="small muted">zaznacz wszystkie poprawne</span></div>' : ''}<div class="trn-fb"></div></section>`;
-  };
-  app.innerHTML = `<div class="sticky noprint trn-bar"><div class="row between"><span><b>${esc(T.title)}</b> <span class="muted small" id="trn-n"></span></span><span class="row"><button class="btn sm" id="trn-rev">Odkryj pozostałe</button><button class="btn pri sm" id="trn-end">Zakończ</button></span></div><div class="bar" style="margin-top:8px"><i id="trn-p" style="width:0"></i></div></div>
-  <div id="trn-list">${ids.map(item).join('')}</div><div id="trn-sum"></div>`;
-  const stats = () => { const an = ids.filter(id => T.st[id] && (T.st[id].sel || T.st[id].res)), ok = an.filter(id => T.st[id].good).length; return { a: an.length, ok, open: ids.filter(id => !T.st[id]).length }; };
-  const upd = () => { const u = stats(); $('#trn-n').textContent = `· ${u.a}/${ids.length} · dobrze ${u.ok}`; $('#trn-p').style.width = pct(ids.length - u.open, ids.length) + '%'; return u; };
-  const extra = c => `${c.e ? `<div class="ex">${c.k === 'mc' ? c.e : esc(c.e)}</div>` : ''}${c.u ? `<div class="note"><b>Uwaga:</b> ${c.k === 'mc' ? c.u : esc(c.u)}</div>` : ''}${c.src ? `<div class="src">${esc(c.src)}</div>` : ''}`;
-  const gradeRow = id => { const x = T.st[id], c = CI[id]; return `<div class="trn-g"><div class="small muted">${x.open ? 'Porównaj z kluczem i oceń sam: Powtórz, Trudne, Dobrze albo Łatwe.' : x.good ? 'Dobrze. Kiedy pytanie ma wrócić? Jeśli zgadywałeś, wybierz „Powtórz”.' : 'Źle – pytanie wróci jeszcze dziś w powtórkach. Możesz zmienić ocenę.'}</div><div class="grade g4b sm">${RES4.map((r, i) => `<button class="g${i + 1} ${x.res === r ? 'sug' : ''}" data-r="${r}"><b>${RESN[i]}</b><span>${ivlLabel(x.prev, r, c)}</span></button>`).join('')}</div></div>`; };
-  const apply = (id, res) => { const x = T.st[id]; if (!x.counted && !x.prev) { x.counted = 1; S.day.newDone++; touch('meta'); } x.res = res; S.cards[id] = schedule(x.prev, res, now(), CI[id]); save(id); };
-  const reveal = (sec, sel) => {
-    const id = sec.dataset.id, c = CI[id]; if (T.st[id]) return;
-    const chosen = sel && sel.length ? sel : null, g = chosen ? mcOk(c, chosen) : 0;
-    T.st[id] = { sel: chosen, good: !!g, prev: S.cards[id] ? { ...S.cards[id] } : undefined, res: null };
-    sec.querySelector('.trn-o').innerHTML = c.o.map((o, i) => optRev(c, i, chosen ? chosen.includes(LET[i]) : null)).join('');
-    const chk = sec.querySelector('.trn-chk'); if (chk) chk.parentNode.remove();
-    sec.classList.add(chosen ? (g ? 'isok' : 'isbad') : 'isemp');
-    if (chosen) apply(id, g ? 'ok' : 'bad');
-    sec.querySelector('.trn-fb').innerHTML = `<div class="row between" style="margin-top:6px"><span class="ans" style="font-size:16px">Poprawne: ${c.ans.split('').join(', ')}</span>${chosen ? `<span class="verdict ${g ? 'ok' : 'bad'}">${g === 2 ? 'Dobrze (wariant klucza)' : g ? 'Dobrze' : 'Źle'}</span>` : ''}</div>${altNote(c)}${extra(c)}${chosen ? gradeRow(id) : ''}`;
-  };
-  const revealOpen = (sec, typed) => {
-    const id = sec.dataset.id, c = CI[id]; if (T.st[id]) return;
-    const m = typed ? scoreOpen(c.id, typed, c.a) : -1;
-    T.st[id] = { open: 1, typed, good: false, prev: S.cards[id] ? { ...S.cards[id] } : undefined, res: null };
-    sec.querySelector('.trn-o').innerHTML = typed ? `<div class="small">Twoja odpowiedź: <b>${esc(typed).replace(/\n/g, '<br>')}</b>${m >= 0 ? ` <span class="verdict ${m >= .8 ? 'ok' : m >= .45 ? 'mid' : 'bad'}" style="margin-left:6px">${m >= .8 ? 'zgodna' : m >= .45 ? 'częściowo' : 'inna'}</span>` : ''}</div>` : '';
-    sec.classList.add('isemp');
-    sec.querySelector('.trn-fb').innerHTML = `<div class="ans" style="font-size:17px;white-space:pre-wrap">${esc(c.a)}</div>${extra(c)}${gradeRow(id)}`;
-  };
-  const finish = () => {
-    const u = stats(); const again = ids.filter(id => T.st[id] && (T.st[id].res === 'bad' || T.st[id].res === 'mid'));
-    $('#trn-sum').innerHTML = `<div class="card" style="margin-top:18px"><h2 style="margin-top:0">Wynik ${u.ok}/${u.a}</h2><p>${pct(u.ok, u.a)}% poprawnych${u.a < ids.length ? `, bez odpowiedzi: ${ids.length - u.a}` : ''}. Pytania ocenione „Powtórz” wrócą w fiszkach jeszcze dziś, pozostałe w rosnących odstępach.</p><div class="row">${again.length ? `<button class="btn pri" id="trn-ag">Jeszcze raz błędne i trudne (${again.length})</button>` : ''}<a class="btn" href="#testy">Nowy zestaw</a><a class="btn" href="#fiszki">Fiszki</a></div></div>`;
-    const ag = $('#trn-ag'); if (ag) ag.onclick = () => { TRN = { ids: shuffle(again), st: {}, title: T.title.replace(/ – poprawka$/, '') + ' – poprawka' }; vTrening(app); window.scrollTo(0, 0); };
-  };
-  app.onclick = e => {
-    if (TRN !== T) return;
-    const gb = e.target.closest('.trn-g .grade button');
-    if (gb) { const sec = gb.closest('.trn-q'), id = sec.dataset.id, x = T.st[id]; apply(id, gb.dataset.r); if (x.open) { x.good = x.res === 'ok' || x.res === 'easy'; sec.classList.remove('isemp', 'isok', 'isbad'); sec.classList.add(x.good ? 'isok' : 'isbad'); } sec.querySelectorAll('.trn-g .grade button').forEach(q => q.classList.toggle('sug', q === gb)); if (x.open && !upd().open) finish(); return; }
-    const sh = e.target.closest('.trn-show');
-    if (sh) { const sec = sh.closest('.trn-q'); revealOpen(sec, (sec.querySelector('.trn-in').value || '').trim()); upd(); return; }
-    const chk = e.target.closest('.trn-chk');
-    if (chk) { const sec = chk.closest('.trn-q'); const sel = [...sec.querySelectorAll('.opt.sel')].map(o => o.dataset.l); if (!sel.length) { toast('Zaznacz co najmniej jedną odpowiedź'); return; } reveal(sec, sel); if (!upd().open) finish(); return; }
-    const o = e.target.closest('.trn-q .opt'); if (!o || o.disabled) return;
-    const sec = o.closest('.trn-q'), c = CI[sec.dataset.id];
-    if (c.ans.length > 1) { o.classList.toggle('sel'); return; }
-    reveal(sec, [o.dataset.l]); if (!upd().open) finish();
-  };
-  $('#trn-rev').onclick = () => { $$('#trn-list .trn-q').forEach(sec => sec.classList.contains('trn-open') ? revealOpen(sec, (sec.querySelector('.trn-in') || {}).value || '') : reveal(sec, null)); upd(); finish(); };
-  $('#trn-end').onclick = () => { finish(); $('#trn-sum').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  upd();
+  if (a === 't' && b) { const tp = b.split('-'); const ids = shuffle(CARDS.filter(c => c.k === 'mc' && c.ans && tp.includes(c.t))).slice(0, 40).map(c => c.id); if (!ids.length) { toast('Brak pytań w tym zakresie'); go('#testy'); return; } runStart({ kind: 'custom', title: 'Trening z tematu: ' + tp.map(tname).join(', '), tasks: ids.map((id, i) => ({ no: String(i + 1), title: '', pts: 1, ids: [id] })), mins: 0, tr: 1 }); return; }
+  go('#testy');
 }
-
+// lista {id, pts, g} → zadania silnika v2 (kolejne pozycje z tym samym g tworzą jedno zadanie)
+function itemsToTasks(items) {
+  const T = []; let k = 0;
+  for (const it of items) {
+    if (!CI[it.id]) continue;
+    const last = T[T.length - 1];
+    if (it.g && last && last.g === it.g) { last.ids.push(it.id); last.pts += it.pts || 1; continue; }
+    k++; T.push({ no: String(k), title: it.g ? it.g.replace(/^Zadanie \d+\.\s*/, '') : '', g: it.g || '', pts: it.pts || 1, ids: [it.id] });
+  }
+  return T;
+}
 function startTest(p) {
   if (p.kind === 'okrsim') p = { ...PRESETS.find(x => x.kind === 'okr1'), title: 'Symulacja okręgowego – cz. I', sim: 's' + Date.now().toString(36), part: 1 };
   let items = [];
@@ -891,10 +863,8 @@ function startTest(p) {
     items = take(pool, p.n || 20);
   }
   if (!items.length) { toast('Brak pytań dla tych ustawień'); return; }
-  if ((p.mode || S.settings.tmode) === 'tren' && p.mode !== 'test') { stopRun(); TRN = { ids: items.map(x => x.id).filter(id => CI[id]), st: {}, title: p.title + ' – tryb treningowy' }; if (location.hash === '#trening') route(); else go('#trening'); return; }
-  stopRun();
-  RUN = { id: 't' + Date.now().toString(36), kind: p.kind, title: p.title, base: p.base || p.title, sim: p.sim, part: p.part, mins: p.mins || 0, start: now(), items, ans: {}, typed: {} };
-  go('#test');
+  const tr = (p.mode || S.settings.tmode) === 'tren' && p.mode !== 'test';
+  runStart({ kind: p.kind, title: p.title + (tr ? ' – trening' : ''), tasks: itemsToTasks(items), mins: tr ? 0 : p.mins || 0, tr, sim: tr ? null : p.sim, part: p.part });
 }
 function buildOpenTest(target, stages, mapPts, allowCtr) {
   const pool = CARDS.filter(c => c.k === 'op' && (stages.includes(c.pool) || (allowCtr && c.pool === 'ctr')) && c.ty !== 'wyp' && c.ty !== 'mapa' && (c.pool !== 'aut' || (c.t !== 'KPP' && (allowCtr || c.lvl !== 'ctr'))));
@@ -913,40 +883,7 @@ function mapRows(n) {
   }
   return rows;
 }
-function vTest(app) {
-  if (!RUN) { go('#testy'); return; }
-  const R = RUN;
-  const hasMap = R.items.some(it => (CI[it.id] || {}).mapimg || (CI[it.id] || {}).ty === 'mapa' || String(it.id).startsWith('M-'));
-  app.innerHTML = `<div class="sticky noprint"><div class="row between"><span><b>${esc(R.title)}</b> <span class="muted small">· ${R.items.length} ${plural(R.items.length, 'pytanie', 'pytania', 'pytań')}</span></span><span class="row"><span class="timer" id="tm"></span><button class="btn pri sm" id="fin">Zakończ i sprawdź</button></span></div></div>
-  ${hasMap && D.mapa ? `<div class="card">${mapDetHTML('Mapa Europy do zadań z częścią B')}</div>` : ''}
-  <div id="qs">${R.items.map((it, n) => grpHead(R.items, n) + qHTML(CI[it.id], n, R)).join('')}</div>
-  <div class="row" style="margin:20px 0"><button class="btn pri big" id="fin2">Zakończ i sprawdź</button><button class="btn" id="ab">Przerwij</button></div>`;
-  $$('#qs .opt').forEach(b => b.onclick = () => { const id = b.dataset.id, L = b.dataset.l; const s = new Set(R.ans[id] || []); s.has(L) ? s.delete(L) : s.add(L); R.ans[id] = [...s]; b.classList.toggle('sel'); });
-  $$('#qs input[data-id]').forEach(i => i.oninput = () => { R.typed[i.dataset.id] = i.value; });
-  $('#fin').onclick = $('#fin2').onclick = () => finishTest();
-  $('#ab').onclick = () => ask('Przerwać test? Odpowiedzi zostaną utracone.', 'Przerwij', () => { stopRun(); go('#testy'); });
-  if (R.mins) { const tick = () => { const left = R.start + R.mins * 60000 - now(); const el = $('#tm'); if (!el) return; if (left <= 0) { el.textContent = '0:00'; clearInterval(R.timer); toast('Koniec czasu'); finishTest(); return; } const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000); el.textContent = `${m}:${String(s).padStart(2, '0')}`; el.classList.toggle('low', left < 300000); }; clearInterval(R.timer); R.timer = setInterval(tick, 1000); tick(); }
-  else { const el = $('#tm'); el.textContent = 'bez limitu'; el.style.fontSize = '14px'; }
-}
-function qHTML(c, n, R) {
-  if (!c) return '';
-  const grp = R.items[n] && R.items[n].g;
-  const head = `<div class="h"><span>${n + 1}.${grp ? '' : ' ' + esc(tname(c.t))}</span><span>1 pkt</span></div>`;
-  if (c.k === 'mc') return `<div class="tq">${head}<div class="fq" style="font-size:18px">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.o.map((o, i) => `<button class="opt ${(R.ans[c.id] || []).includes(LET[i]) ? 'sel' : ''}" data-id="${c.id}" data-l="${LET[i]}"><span class="l">${LET[i]}</span><span>${o}</span></button>`).join('')}</div>`;
-  return `<div class="tq">${head}<div class="fq" style="font-size:18px">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}<input type="text" data-id="${c.id}" value="${esc(R.typed[c.id] || '')}" placeholder="Odpowiedź" autocomplete="off">${c.k === 'op' && !grp ? `<div class="src">${esc(c.src)}</div>` : ''}</div>`;
-}
-function finishTest() {
-  const R = RUN; if (!R) return; clearInterval(R.timer);
-  const res = R.items.map(it => {
-    const c = CI[it.id]; if (!c) return null;
-    if (c.k === 'mc') { const a = (R.ans[c.id] || []).slice().sort().join(''); const ok = mcOk(c, a); return { id: c.id, k: 'mc', user: a, pts: ok ? 1 : 0, alt: ok === 2 ? 1 : 0, auto: 1, g: it.g }; }
-    const u = (R.typed[c.id] || '').trim(); const m = scoreOpen(c.id, u, c.a);
-    return { id: c.id, k: c.k, user: u, sim: m, pts: m >= .8 ? 1 : 0, acc: isAcc(c.id, u) ? 1 : 0, g: it.g };
-  }).filter(Boolean);
-  const t = { id: R.id, kind: R.kind, title: R.title, sim: R.sim, part: R.part, date: now(), dur: Math.round((now() - R.start) / 1000), max: res.length, res, score: res.reduce((a, r) => a + r.pts, 0), saved: false };
-  S.tests.push(t); persist(); RUN = null; go('#wynik-' + t.id);
-}
-function vWynik(app, id) {
+function vWynikOld(app, id) {
   const t = S.tests.find(x => x.id === id); if (!t) { go('#testy'); return; }
   const recalc = () => { t.score = t.res.reduce((a, r) => a + r.pts, 0); };
   const thr = { szk: [20, 'awans do okręgowego (min. 20 pkt)'], okr1: [16, 'próg wejścia do cz. II: 16 pkt (w praktyce trzeba znacznie więcej – przechodzi 12 najlepszych w okręgu)'], okr2: [20, 'połowa punktów cz. II (awans wymaga min. 40/80 łącznie)'], ctr1: [20, 'tytuł finalisty: min. 40% (20/50)'], ctr2: [20, 'połowa punktów cz. II'] }[t.kind];
@@ -1031,6 +968,465 @@ async function claudeGrade(t) {
   };
 }
 
+/* ================= SILNIK TESTÓW v2 – arkusze, testy próbne i trening w jednym, spójnym widoku =================
+   Zadanie = { no, title, pts, ids: [id karty…] }. Karta MC – zaznaczanie liter; zadanie otwarte – osobne pole na każdy podpunkt
+   (c.f z tools/fields.py: txt, num, map, pick, multi, ord, set, long). Wynik liczony na nowo przy każdym otwarciu (uznane odpowiedzi,
+   poprawki klucza). Niedokończony test zapisuje się w przeglądarce (RUNK) i można go wznowić. Trening: „Sprawdź” przy zadaniu,
+   bez ocen fiszek – nic nie zmienia powtórek, chyba że użytkownik sam kliknie „Błędne do powtórek”. */
+const RUNK = 'owpc-run2';
+const ROM = n => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'][n] || String(n);
+const PARTN = { szk: 'Etap szkolny', okr1: 'Okręgowy – cz. I (test)', okr2: 'Okręgowy – cz. II (zadania otwarte)', ctr1: 'Centralny – cz. I', ctr2: 'Centralny – cz. II (program zmienny)', aut: 'Arkusze autorskie – prognoza 2026/27' };
+const AUTN = { okr: 'Okręgowy cz. II – zestaw 1', okr3: 'Okręgowy cz. II – zestaw 2', map: 'Okręgowy cz. II – mapa', src: 'Okręgowy cz. II – teksty źródłowe', ctr: 'Centralny cz. I', kpp: 'Centralny cz. II – Karta praw podstawowych UE' };
+const THR = { szk: [.5, 'awans do okręgowego: min. 20 z 40 pkt'], okr1: [.4, 'próg wejścia do cz. II: 16 z 40 pkt (w praktyce trzeba dużo więcej – przechodzi 12 najlepszych w okręgu)'], okr2: [.5, 'połowa punktów cz. II (awans na centralny wymaga min. 40/80 łącznie)'], ctr1: [.4, 'tytuł finalisty: min. 40% punktów'], ctr2: [.5, 'połowa punktów cz. II'] };
+let SHEETS = null;
+function allSheets() {
+  if (SHEETS) return SHEETS;
+  const L = [];
+  const mc = {};
+  for (const c of CARDS) if (c.k === 'mc' && (c.pool === 'szk' || c.pool === 'okr1')) { const id = String(c.yr).slice(0, 4) + '_' + c.pool; (mc[id] = mc[id] || { id, part: c.pool, yr: c.yr, cs: [] }).cs.push(c); }
+  for (const s of Object.values(mc)) { s.cs.sort((a, b) => a.n - b.n); const y = +s.id.slice(0, 4); L.push({ id: s.id, part: s.part, yr: s.yr, ed: ROM(y - 2012), y, mc: 1, name: PARTN[s.part], pts: s.cs.length, min: s.cs.length, ids: s.cs.map(c => c.id) }); }
+  for (const s of D.sheets) L.push({ ...s, y: +s.id.slice(0, 4), name: PARTN[s.part], orig: 1 });
+  const aut = {}; for (const t of D.tasks) if (t.stage === 'aut') (aut[t.sid] = aut[t.sid] || []).push(t);
+  for (const [sid, ts] of Object.entries(aut)) { const q = sid.split('_')[2], pts = ts.reduce((a, t) => a + t.pts, 0); L.push({ id: sid, part: 'aut', yr: '2026/27', ed: 'XIV', y: 2026, name: AUTN[q] || 'Arkusz autorski', aut: q, pts, min: Math.round(pts) }); }
+  return SHEETS = L;
+}
+const sheetById = id => allSheets().find(s => s.id === id);
+function sheetTasks(s) {
+  if (s.mc) return s.ids.map((id, i) => ({ no: String(i + 1), title: '', pts: 1, ids: [id] }));
+  return D.tasks.filter(t => t.sid === s.id).map(t => ({ no: t.no, title: t.title, pts: t.pts, ty: t.ty, ids: CARDS.filter(c => c.k === 'op' && c.sid === s.id && c.no === t.no).map(c => c.id) })).filter(t => t.ids.length);
+}
+const PARTS = { szk: 'Szkolny', okr1: 'Okręgowy cz. I', okr2: 'Okręgowy cz. II', ctr1: 'Centralny cz. I', ctr2: 'Centralny cz. II' };
+function sheetTitle(s) { return s.part === 'aut' ? `Prognoza: ${s.name}` : `${PARTS[s.part]} · ${s.ed} ed. ${s.yr}`; }
+
+/* ---------- pola odpowiedzi ---------- */
+function fieldsOf(c) {
+  if (!c || c.k === 'mc') return null;
+  if (c.f) return c.f;
+  return [{ l: '', k: [c.a], m: c.ty === 'wyp' ? 'long' : 'txt' }];
+}
+const MONTHS = ['stycz', 'lut', 'marz', 'kwie', 'maj', 'czerw', 'lip', 'sierp', 'wrze', 'pazdz', 'listop', 'grud'];
+const RMON = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
+function dnorm(s) {
+  let f = fold(s).replace(/\b(stycz|lut|marz|kwie|maj|czerw|lip|sierp|wrze|pazdz|listop|grud)[a-z]*/g, m => ' ' + (MONTHS.findIndex(x => m.startsWith(x)) + 1) + ' ');
+  f = f.replace(/(\d)\s*[.\s]\s*(i{1,3}|iv|vi{0,3}|ix|xi{0,2}|x)\s*[.\s]\s*(\d)/g, (m, a, r, b) => `${a} ${RMON[r]} ${b}`);
+  return f;
+}
+const digs = s => (dnorm(s).match(/\d+/g) || []).map(x => String(+x));
+const NUMWORDS = /\b(art|ust|pkt|nr|r|rok|roku|lat|lata|w|wiek|wieku|od|do|ok|okolo|mln|tys|zl|proc|osob|ekspertow|czlonkow|sedziow|poslow|posłow|senatorow|sesje|sesji|razy|kadencja|kadencji|tytulow|artykulow|artykuly|rozdzial|tytul|czesci|czesc|panstw|panstwa|dni|miesiecy|miesiace|sedziowie|sedziow|eksperci|osoby|lub|i|a|n|e|p|o|kodeksu|karnego|pdpc|ekpc|kpd|mppoip|konstytucji|rp|karty|paktu|traktatu|tue|tfue|protokolu|ue|onz|nato|ewg|re)\b/g;
+const numLike = k => /\d/.test(k) && !dnorm(k.replace(/\([^)]*\)/g, ' ')).replace(/\d+/g, ' ').replace(/[^a-z]+/g, ' ').replace(NUMWORDS, ' ').trim();
+const isNameLike = k => /^[A-ZŁŚŻŹĆŃÓÉÁÜ][^\s,;:]*(?:\s+(?:de|van|von|der|bin|al|da|di|la|le|del|y|Ra’ad|Ki|[A-ZŁŚŻŹĆŃÓÉÁÜ][^\s,;:]*)){1,4}$/.test(k.replace(/\s*\([^)]*\)/g, '').trim());
+const accKey = (id, fi) => id + '#' + fi;
+function txtStat(c, fd, fi, v) {
+  const u = nrm(v || ''); if (!u) return 'empty';
+  if (isAcc(accKey(c.id, fi), v)) return 'ok';
+  const ks = (fd.k || []).filter(Boolean); if (!ks.length) return 'bad';
+  if (ks.some(k => nrm(k) === u)) return 'ok';
+  const k0 = ks[0];
+  if (fd.m === 'num' || fd.m === 'map' || numLike(k0)) {
+    const dk = digs(k0), du = digs(v);
+    if (dk.length) { if (du.join(' ') === dk.join(' ')) return 'ok'; if (ks.some(k => digs(k).join(' ') === du.join(' ') && du.length)) return 'ok'; if (du.length && du.every(x => dk.includes(x))) return 'near'; return 'bad'; }
+  }
+  const fk = fold(k0);
+  if (/^nie\b/.test(fk)) return /^nie\b/.test(u) ? 'ok' : 'bad';
+  if (/^tak\b/.test(fk)) return /^tak\b/.test(u) ? 'ok' : 'bad';
+  const person = (c.ty === 'osoby' || /^kto\b|osoba|imię|nazwisk|prezes|przewodnicz|rzecznik|sekretarz|komisarz|autor|twórca|papież|prezydent|premier|dyktator/i.test(fd.l || '') || /^Kto\b/.test(c.q || '')) && isNameLike(k0);
+  if (person) {
+    const ut = toks(v);
+    for (const k of ks) { const kt = toks(k); if (kt.length === ut.length && kt.every(w => ut.includes(w))) return 'ok'; }
+    // samo nazwisko albo inna forma – do uznania; dopisek przy poprawnym nazwisku to błąd
+    if (ks.some(k => { const kt = toks(k); return ut.length < kt.length && ut.every(w => kt.includes(w)); })) return 'near';
+    return 'bad';
+  }
+  const m = Math.max(...ks.map(k => matchScore(v, k)));
+  return m >= .8 ? 'ok' : m >= .45 ? 'near' : 'bad';
+}
+// ocena jednej karty: { fr: [ułamki punktu za każde pole], st: [statusy] }
+function evalItem(c, v, man) {
+  if (c.k === 'mc') { const sel = Array.isArray(v) ? v : []; const ok = sel.length ? mcOk(c, sel) : 0; return { fr: [ok ? 1 : 0], st: [!sel.length ? 'empty' : ok ? 'ok' : 'bad'], alt: ok === 2 }; }
+  const F = fieldsOf(c), V = Array.isArray(v) ? v : [], fr = [], st = [];
+  const setIdx = F.map((f, i) => f.m === 'set' ? i : -1).filter(i => i >= 0);
+  const setRes = {};
+  if (setIdx.length) {   // pola zamienne: każdą odpowiedź dopasuj do innej części klucza
+    const used = new Set();
+    for (const i of setIdx) {
+      const val = V[i] || ''; if (!nrm(val)) { setRes[i] = 'empty'; continue; }
+      if (isAcc(accKey(c.id, i), val)) { setRes[i] = 'ok'; continue; }
+      let best = 'bad', bj = -1;
+      for (const j of setIdx) { if (used.has(j)) continue; const s = txtStat({ ...c, id: '_' }, { ...F[j], m: 'txt' }, j, val); if (s === 'ok') { best = 'ok'; bj = j; break; } if (s === 'near' && best !== 'ok') { best = 'near'; bj = j; } }
+      if (bj >= 0 && best === 'ok') used.add(bj);
+      setRes[i] = best;
+    }
+  }
+  F.forEach((fd, i) => {
+    const val = V[i];
+    let s = 'empty', f = 0;
+    if (fd.m === 'set') s = setRes[i];
+    else if (fd.m === 'pick') { if (val) s = fold(val) === fold(fd.k[0]) ? 'ok' : 'bad'; }
+    else if (fd.m === 'multi') { const a = Array.isArray(val) ? val.map(x => fd.o[x]) : []; if (a.length) { const good = a.filter(x => fd.k.includes(x)).length, bad = a.length - good; f = Math.max(0, (good - bad) / fd.k.length); s = f >= 1 ? 'ok' : f > 0 ? 'part' : 'bad'; } }
+    else if (fd.m === 'ord') { const a = Array.isArray(val) ? val.map(x => fd.o[x]) : []; if (a.length) { const good = fd.k.filter((x, j) => a[j] === x).length; f = good / fd.k.length; s = f >= 1 ? 'ok' : f > 0 ? 'part' : 'bad'; } }
+    else if (fd.m === 'long') { const m = man && man[accKey(c.id, i)]; if (m != null) { f = m; s = m >= 1 ? 'ok' : m > 0 ? 'part' : 'bad'; } else s = val && val.trim() ? 'man' : 'empty'; }
+    else s = txtStat(c, fd, i, val);
+    if (s === 'ok') f = 1; else if (s !== 'part') f = s === 'man' ? 0 : f;
+    fr.push(f); st.push(s);
+  });
+  return { fr, st };
+}
+function evalTask(t, ans, man) {
+  let units = 0, got = 0; const items = {};
+  for (const id of t.ids) { const c = CI[id]; if (!c) continue; const e = evalItem(c, ans[id], man); items[id] = e; units += e.fr.length; got += e.fr.reduce((a, b) => a + b, 0); }
+  const raw = units ? t.pts * got / units : 0;
+  const pts = Math.floor(raw * 2 + 1e-9) / 2;   // jak u organizatora: najwyżej połówki punktu
+  return { pts, max: t.pts, items, units, got };
+}
+const answered = v => Array.isArray(v) ? v.some(x => Array.isArray(x) ? x.length : (x && String(x).trim())) : !!(v && String(v).trim());
+function filled(t, ans) { let n = 0, f = 0; for (const id of t.ids) { const c = CI[id]; if (!c) continue; const v = ans[id]; if (c.k === 'mc') { n++; if (v && v.length) f++; continue; } const F = fieldsOf(c); F.forEach((fd, i) => { n++; const x = v && v[i]; if (Array.isArray(x) ? x.length : (x && String(x).trim())) f++; }); } return n ? (f === 0 ? 0 : f === n ? 2 : 1) : 0; }
+
+/* ---------- start, zapis, wznowienie ---------- */
+function runStart(spec) {
+  pauseRun(true);
+  RUN = { v: 2, id: 't' + Date.now().toString(36), kind: spec.kind, title: spec.title, sid: spec.sid || null, sim: spec.sim, part: spec.part, mins: spec.mins || 0, tr: spec.tr ? 1 : 0, tasks: spec.tasks, ans: {}, chk: {}, man: {}, pi: 0, all: !!S.settings.pgAll, used: 0, t0: now(), start: now() };
+  saveRun(); if (location.hash === '#test') route(); else go('#test');
+}
+function elapsed(R) { return (R.used || 0) + (R.t0 ? now() - R.t0 : 0); }
+function saveRun() { if (!RUN || RUN.v !== 2) return; try { const x = { ...RUN, used: elapsed(RUN), t0: 0 }; delete x.timer; localStorage.setItem(RUNK, JSON.stringify(x)); } catch (e) {} }
+let saveT = 0; function saveSoon() { clearTimeout(saveT); saveT = setTimeout(saveRun, 400); }
+function loadRun() { try { const x = JSON.parse(localStorage.getItem(RUNK)); return x && x.v === 2 && x.tasks ? x : null; } catch (e) { return null; } }
+function dropRun() { try { localStorage.removeItem(RUNK); } catch (e) {} if (RUN && RUN.timer) clearInterval(RUN.timer); RUN = null; }
+function pauseRun(silent) { if (!RUN || RUN.v !== 2) return; if (RUN.timer) clearInterval(RUN.timer); RUN.used = elapsed(RUN); RUN.t0 = 0; saveRun(); RUN = null; if (!silent) toast('Test wstrzymany – możesz go wznowić z zakładki Testy'); }
+function runBanner() {
+  const x = loadRun(); if (!x) return '';
+  const done = x.tasks.filter(t => filled(t, x.ans)).length, left = x.mins ? Math.max(0, x.mins * 60000 - x.used) : 0;
+  return `<div class="callout runban"><b>Niedokończony ${x.tr ? 'trening' : 'test'}: ${esc(x.title)}</b><br><span class="small">rozwiązane zadania: ${done}/${x.tasks.length}${x.mins ? ` · zostało ${Math.floor(left / 60000)} min ${Math.floor(left % 60000 / 1000)} s` : ''}</span><div class="row" style="margin-top:8px"><button class="btn pri sm" data-run="go">Wznów</button><button class="btn sm" data-run="drop">Porzuć</button></div></div>`;
+}
+function bindBanner(root) {
+  $$('[data-run]', root).forEach(b => b.onclick = () => { if (b.dataset.run === 'go') go('#test'); else ask('Porzucić niedokończony test? Wpisane odpowiedzi przepadną.', 'Porzuć', () => { dropRun(); route(); }); });
+}
+
+/* ---------- widok rozwiązywania ---------- */
+function vTest(app) {
+  if (!RUN) { const x = loadRun(); if (!x) { go('#testy'); return; } RUN = x; }
+  const R = RUN; R.t0 = now();
+  const T = R.tasks, N = T.length;
+  const mcOnly = T.every(t => t.ids.length === 1 && (CI[t.ids[0]] || {}).k === 'mc');
+  const navCls = i => { const f = filled(T[i], R.ans); return `pgn ${i === R.pi && !R.all ? 'cur' : ''} ${f === 2 ? 'full' : f === 1 ? 'part' : ''} ${R.tr && R.chk[i] ? 'chk' : ''}`; };
+  app.innerHTML = `<div class="sticky noprint runbar"><div class="row between"><span class="rtitle"><b>${esc(R.title)}</b>${R.tr ? ' <span class="pill">trening</span>' : ''}</span><span class="row"><span class="timer" id="tm"></span><button class="btn sm" id="rv">Przegląd</button><button class="btn pri sm" id="fin">${R.tr ? 'Zakończ' : 'Oddaj test'}</button></span></div>
+  <div class="pgnav" id="pgnav">${T.map((t, i) => `<button class="${navCls(i)}" data-pg="${i}" title="Zadanie ${esc(t.no)}">${esc(t.no)}</button>`).join('')}</div></div>
+  <div id="tk"></div>
+  <div class="row between noprint pgfoot"><span class="row"><button class="btn" id="prev">← Poprzednie</button><button class="btn pri" id="next">Następne →</button></span><label class="ck small"><input type="checkbox" id="pgall" ${R.all ? 'checked' : ''}> wszystkie zadania na jednej stronie</label></div>`;
+  const tk = $('#tk');
+  const upNav = () => { $$('#pgnav [data-pg]').forEach(b => b.className = navCls(+b.dataset.pg)); const cur = $('#pgnav .cur'); if (cur && cur.scrollIntoView) { const nav = $('#pgnav'); const l = cur.offsetLeft - nav.clientWidth / 2 + cur.clientWidth / 2; nav.scrollTo ? nav.scrollTo({ left: l, behavior: 'smooth' }) : (nav.scrollLeft = l); } };
+  const show = () => {
+    tk.innerHTML = R.all ? T.map((t, i) => taskHTML(R, i)).join('') : taskHTML(R, R.pi);
+    $('#prev').disabled = R.all || R.pi === 0; $('#next').textContent = R.all || R.pi === N - 1 ? (R.tr ? 'Zakończ trening' : 'Przegląd i oddanie') : 'Następne →';
+    upNav(); mountTaskMaps(tk, R);
+    if (!R.all) { const f = tk.querySelector('input:not([disabled]),textarea:not([disabled])'); if (f && matchMedia('(pointer:fine)').matches && !mcOnly) f.focus({ preventScroll: true }); }
+  };
+  const goPg = i => { R.pi = Math.max(0, Math.min(N - 1, i)); R.all = false; $('#pgall').checked = false; saveSoon(); show(); window.scrollTo(0, 0); };
+  $('#pgnav').onclick = e => { const b = e.target.closest('[data-pg]'); if (!b) return; if (R.all) { const el = $(`#tk [data-ti="${b.dataset.pg}"]`); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); R.pi = +b.dataset.pg; upNav(); } else goPg(+b.dataset.pg); };
+  $('#prev').onclick = () => goPg(R.pi - 1);
+  $('#next').onclick = () => { if (R.all || R.pi === N - 1) review(); else goPg(R.pi + 1); };
+  $('#pgall').onchange = e => { R.all = e.target.checked; S.settings.pgAll = R.all; persist(); saveSoon(); show(); };
+  $('#rv').onclick = review; $('#fin').onclick = () => R.tr ? finishRun() : review();
+  // wpisywanie
+  tk.oninput = e => { const x = e.target.closest('[data-id][data-fi]'); if (!x || x.tagName === 'DIV') return; const id = x.dataset.id, fi = +x.dataset.fi; const a = R.ans[id] = (R.ans[id] || []).slice(); a[fi] = x.value; saveSoon(); upNav(); };
+  tk.onkeydown = e => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; e.preventDefault(); const ins = $$('#tk input:not([disabled]),#tk textarea:not([disabled])'); const i = ins.indexOf(e.target); if (i >= 0 && ins[i + 1]) ins[i + 1].focus(); else e.target.blur(); };
+  tk.onfocusin = e => { const x = e.target.closest('input[data-map]'); R.mapF = x ? x : R.mapF; };
+  tk.onclick = e => {
+    const o = e.target.closest('.opt[data-id]');
+    if (o && !o.disabled) { const id = o.dataset.id, L = o.dataset.l; const s = new Set(R.ans[id] || []); s.has(L) ? s.delete(L) : s.add(L); R.ans[id] = [...s].sort(); o.classList.toggle('sel'); o.setAttribute('aria-pressed', o.classList.contains('sel')); saveSoon(); upNav(); return; }
+    const ch = e.target.closest('.chip[data-v]');
+    if (ch && !ch.disabled) {
+      const box = ch.closest('[data-fi]'), id = box.dataset.id, fi = +box.dataset.fi, fd = fieldsOf(CI[id])[fi], v = ch.dataset.v;
+      const a = R.ans[id] = (R.ans[id] || []).slice();
+      if (fd.m === 'pick') a[fi] = a[fi] === v ? '' : v;
+      else if (fd.m === 'multi') { const s = new Set(a[fi] || []); s.has(+v) ? s.delete(+v) : s.add(+v); a[fi] = [...s].sort((x, y) => x - y); }
+      else if (fd.m === 'ord') { const s = (a[fi] || []).slice(); const j = s.indexOf(+v); if (j >= 0) s.splice(j, 1); else s.push(+v); a[fi] = s; }
+      box.outerHTML = fieldHTML(CI[id], fd, fi, a[fi], R, false); saveSoon(); upNav(); return;
+    }
+    const clr = e.target.closest('[data-clr]'); if (clr) { const box = clr.closest('[data-fi]'), id = box.dataset.id, fi = +box.dataset.fi; const a = R.ans[id] = (R.ans[id] || []).slice(); a[fi] = []; box.outerHTML = fieldHTML(CI[id], fieldsOf(CI[id])[fi], fi, [], R, false); saveSoon(); upNav(); return; }
+    const ck = e.target.closest('[data-chk]'); if (ck) { const i = +ck.dataset.chk; R.chk[i] = 1; saveSoon(); const sec = ck.closest('[data-ti]'); sec.outerHTML = taskHTML(R, i); mountTaskMaps(tk, R); upNav(); return; }
+  };
+  // zegar
+  if (R.timer) clearInterval(R.timer);
+  const tick = () => { const el = $('#tm'); if (!el || RUN !== R) { clearInterval(R.timer); return; } const t = elapsed(R); if (R.mins) { const left = R.mins * 60000 - t; if (left <= 0) { el.textContent = '0:00'; clearInterval(R.timer); toast('Koniec czasu – test oddany'); finishRun(); return; } el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')}`; el.classList.toggle('low', left < 5 * 60000); } else el.textContent = `${Math.floor(t / 60000)}:${String(Math.floor(t % 60000 / 1000)).padStart(2, '0')}`; };
+  tick(); R.timer = setInterval(tick, 1000);
+  show();
+  function review() {
+    const st = T.map((t, i) => [i, filled(t, R.ans)]);
+    const empty = st.filter(x => !x[1]).length, part = st.filter(x => x[1] === 1).length;
+    const d = document.createElement('div'); d.className = 'modal';
+    d.innerHTML = `<div class="mbox revbox" role="dialog" aria-modal="true"><h3 style="margin-top:0">Przegląd przed oddaniem</h3><p class="small">${empty ? `Bez odpowiedzi: <b>${empty}</b> ${plural(empty, 'zadanie', 'zadania', 'zadań')}. ` : ''}${part ? `Częściowo: <b>${part}</b>. ` : ''}${!empty && !part ? 'Wszystkie zadania mają odpowiedzi.' : 'Kliknij numer, żeby wrócić do zadania.'}</p>
+    <div class="pgnav">${st.map(([i, f]) => `<button class="pgn ${f === 2 ? 'full' : f === 1 ? 'part' : ''}" data-go="${i}">${esc(T[i].no)}</button>`).join('')}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-x="0">Wróć do testu</button><button class="btn pri" data-x="1">${R.tr ? 'Zakończ trening' : 'Oddaj test'}</button></div></div>`;
+    document.body.appendChild(d);
+    d.onclick = e => { const g = e.target.closest('[data-go]'); if (g) { d.remove(); goPg(+g.dataset.go); return; } const x = e.target.dataset.x; if (e.target === d || x === '0') d.remove(); if (x === '1') { d.remove(); finishRun(); } };
+  }
+}
+function taskHTML(R, i) {
+  const t = R.tasks[i], shown = R.tr && R.chk[i], ev = shown ? evalTask(t, R.ans, R.man) : null;
+  const one = t.ids.length === 1 && (CI[t.ids[0]] || {}).k === 'mc';
+  const hasMap = t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => f.m === 'map'));
+  return `<section class="tk ${one ? 'tk1' : ''}" data-ti="${i}"><div class="tkh"><span><b>Zadanie ${esc(t.no)}.</b>${t.title ? ' ' + esc(t.title) : ''}</span><span class="mono small">${ev ? `${fmtPts(ev.pts)} / ` : ''}${fmtPts(t.pts)} pkt</span></div>
+  ${hasMap ? `<div class="tkgrid"><div class="tkmap" data-map="${i}"><div class="small muted tkmaph">Mapa do zadania – kliknij państwo, żeby wpisać jego numer w zaznaczone pole „nr”.</div><div class="mapslot"></div></div><div class="tkitems">` : ''}
+  ${t.ids.map(id => itemHTML(CI[id], R, shown, ev)).join('')}${hasMap ? '</div></div>' : ''}
+  ${R.tr && !shown ? `<div class="row" style="margin-top:10px"><button class="btn pri" data-chk="${i}">Sprawdź zadanie</button></div>` : ''}</section>`;
+}
+function itemHTML(c, R, shown, ev) {
+  if (!c) return '';
+  const v = R.ans[c.id];
+  if (c.k === 'mc') {
+    const e = ev && ev.items[c.id];
+    const opts = shown ? c.o.map((o, j) => optRev(c, j, (v || []).includes(LET[j]), 'div')).join('') : c.o.map((o, j) => `<button class="opt ${(v || []).includes(LET[j]) ? 'sel' : ''}" data-id="${c.id}" data-l="${LET[j]}" aria-pressed="${(v || []).includes(LET[j])}"><span class="l">${LET[j]}</span><span class="ot">${o}</span></button>`).join('');
+    return `<div class="it" data-it="${c.id}"><div class="fq">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${opts}${shown ? `<div class="mcsum">Klucz: <b>${c.ans.split('').join(', ')}</b>${e && e.alt ? ' · <span class="ok-t">zaliczona jako wariant klucza</span>' : ''}</div>${altNote(c)}${exNotes(c)}` : ''}</div>`;
+  }
+  const F = fieldsOf(c), e = ev && ev.items[c.id];
+  return `<div class="it" data-it="${c.id}"><div class="iq">${c.k === 'op' ? esc(qShort(c, F)) : c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.mapimg && !F.some(f => f.m === 'map') ? mapDetHTML('Pokaż mapę') : ''}
+  <div class="flds ${F.length > 1 && F.every(f => ['txt', 'num', 'map', 'set'].includes(f.m)) ? 'multi' : ''}">${F.map((fd, i) => fieldHTML(c, fd, i, v && v[i], R, shown, e && e.st[i])).join('')}</div>
+  ${shown ? `<div class="keyrow"><span class="small muted">Klucz:</span> <b>${keyText(c)}</b></div>${exNotes(c)}` : ''}</div>`;
+}
+const keyText = c => esc(c.a);
+// polecenie bez wyliczenia opcji, gdy te same opcje są przyciskami pod spodem
+function qShort(c, F) { const q = String(c.q); if (F.length !== 1 || !['ord', 'pick', 'multi'].includes(F[0].m) || !F[0].o) return q; const i = q.indexOf(':'); if (i < 0) return q; const tail = q.slice(i + 1); return F[0].o.filter(o => tail.includes(o)).length >= Math.min(2, F[0].o.length) ? q.slice(0, i).trim() + '.' : q; }
+const exNotes = c => `${c.e ? `<div class="ex">${c.k === 'mc' ? c.e : esc(c.e)}</div>` : ''}${c.u ? `<div class="note"><b>Uwaga:</b> ${c.k === 'mc' ? c.u : esc(c.u)}</div>` : ''}`;
+const ST_TXT = { ok: '✓', near: '≈', bad: '✗', empty: '–', part: '½', man: '?' };
+function fieldHTML(c, fd, i, v, R, shown, st) {
+  const lab = fd.l ? `<span class="flab">${esc(fd.l)}</span>` : '';
+  const dis = shown ? 'disabled' : '';
+  const badge = shown ? `<span class="fst ${st}" title="${{ ok: 'dobrze', near: 'prawie – do uznania', bad: 'źle', empty: 'brak odpowiedzi', part: 'częściowo', man: 'oceń sam' }[st] || ''}">${ST_TXT[st] || ''}</span>` : '';
+  const attrs = `data-id="${c.id}" data-fi="${i}"`;
+  if (fd.m === 'pick' || fd.m === 'multi') {
+    const sel = fd.m === 'pick' ? [v] : (v || []).map(x => fd.o[x]);
+    return `<div class="fld fchips" ${attrs}>${lab}<div class="chips">${fd.o.map((o, j) => { const on = sel.includes(o), good = shown && fd.k.includes(o); return `<button class="chip ${on ? 'on' : ''} ${shown ? (good ? 'good' : on ? 'wrong' : '') : ''}" data-v="${fd.m === 'pick' ? esc(o) : j}" ${dis} aria-pressed="${on}">${esc(o)}</button>`; }).join('')}</div>${badge}</div>`;
+  }
+  if (fd.m === 'ord') {
+    const seq = v || [];
+    return `<div class="fld ford" ${attrs}>${lab}<div class="small muted">Klikaj w kolejności od najwcześniejszego. Kliknięcie wybranego usuwa go z listy.</div><div class="chips">${fd.o.map((o, j) => { const p = seq.indexOf(j); return `<button class="chip ${p >= 0 ? 'on' : ''}" data-v="${j}" ${dis}>${p >= 0 ? `<b class="ordn">${p + 1}</b>` : ''}${esc(o)}</button>`; }).join('')}</div>
+    ${seq.length ? `<div class="ordseq small">${seq.map((j, p) => `<span class="${shown ? (fd.k[p] === fd.o[j] ? 'okt' : 'badt') : ''}">${p + 1}. ${esc(fd.o[j])}</span>`).join(' ')}</div>` : ''}${!shown && seq.length ? '<button class="btn sm" data-clr="1">Wyczyść</button>' : ''}${shown ? `<div class="small">Poprawnie: ${fd.k.map((x, p) => `${p + 1}. ${esc(x)}`).join(' · ')}</div>` : ''}${badge}</div>`;
+  }
+  if (fd.m === 'long') return `<label class="fld flong" ${attrs}>${lab}<textarea ${attrs} rows="6" placeholder="Twoja wypowiedź" ${dis}>${esc(v || '')}</textarea>${badge}</label>`;
+  const num = fd.m === 'num' || fd.m === 'map';
+  return `<label class="fld ${fd.m === 'map' ? 'fmap' : ''}">${lab}<span class="frow"><input type="text" ${attrs} ${fd.m === 'map' ? 'data-map="1"' : ''} value="${esc(v || '')}" ${num ? 'inputmode="numeric" enterkeyhint="next"' : 'enterkeyhint="next"'} autocomplete="off" autocapitalize="off" spellcheck="false" ${dis} placeholder="${fd.m === 'map' ? 'nr' : ''}">${badge}</span></label>`;
+}
+function mountTaskMaps(root, R) {
+  $$('.tkmap', root).forEach(async box => {
+    if (box.dataset.on) return; box.dataset.on = 1;
+    const m = await mountMap($('.mapslot', box), { onPick: n => {
+      let f = R.mapF && document.body.contains(R.mapF) && box.closest('[data-ti]').contains(R.mapF) ? R.mapF : null;
+      if (!f) f = $$('input[data-map]:not([disabled])', box.closest('[data-ti]')).find(x => !x.value.trim()) || null;
+      if (!f) { toast('Zaznacz pole „nr”, do którego wpisać numer'); return; }
+      f.value = String(n); f.dispatchEvent(new Event('input', { bubbles: true })); m && m.mark(n, 'q');
+      const ins = $$('input[data-map]:not([disabled])', box.closest('[data-ti]')); const nx = ins[ins.indexOf(f) + 1]; R.mapF = nx || f;
+      toast(`Wpisano nr ${n}`);
+    } });
+  });
+}
+function finishRun() {
+  const R = RUN; if (!R || R.v !== 2) return;
+  if (R.timer) clearInterval(R.timer);
+  const dur = Math.round(elapsed(R) / 1000);
+  // arkusz: zadania odtwarzane z danych (sid) – w zapisie tylko odpowiedzi, żeby historia mieściła się w synchronizacji
+  const t = { v: 2, id: R.id, kind: R.kind, title: R.title, sid: R.sid, sim: R.sim, part: R.part, tr: R.tr, date: now(), dur, tasks: R.sid ? null : R.tasks.map(({ no, title, pts, ids }) => ({ no, title, pts, ids })), ans: R.ans, man: R.man || {}, saved: false };
+  rescore2(t);
+  dropRun();
+  if (t.tr) { LASTTR = t; go('#wynik-tr'); return; }
+  S.tests.push(t); persist(); touch('meta'); go('#wynik-' + t.id);
+}
+let LASTTR = null;
+function tasksOf(t) { if (t.tasks) return t.tasks; const s = t.sid && sheetById(t.sid); return s ? sheetTasks(s) : []; }
+function rescore2(t) {
+  let score = 0, max = 0; const res = [];
+  for (const tk of tasksOf(t)) {
+    const ev = evalTask(tk, t.ans, t.man); score += ev.pts; max += tk.pts;
+    for (const id of tk.ids) { const e = ev.items[id]; if (!e) continue; const fr = e.fr.length ? e.fr.reduce((a, b) => a + b, 0) / e.fr.length : 0; res.push({ id, pts: fr >= .999 ? 1 : 0, fr: Math.round(fr * 100) / 100 }); }
+  }
+  t.score = score; t.max = max; t.res = res; return t;
+}
+
+/* ---------- wynik ---------- */
+function vWynik2(app, t) {
+  rescore2(t);
+  const thr = THR[t.kind] || (t.sid ? THR[(sheetById(t.sid) || {}).part] : null);
+  const byT = {}; for (const r of t.res) { const c = CI[r.id]; if (!c) continue; const a = byT[c.t] || (byT[c.t] = { n: 0, p: 0 }); a.n++; a.p += r.fr; }
+  const sh = t.sid ? sheetById(t.sid) : null;
+  const hasOpen = tasksOf(t).some(tk => tk.ids.some(id => (CI[id] || {}).k !== 'mc'));
+  app.innerHTML = `<div class="eyebrow">${t.tr ? 'Trening' : 'Wynik testu'} · ${fmtDate(t.date)} · ${Math.floor(t.dur / 60)} min ${t.dur % 60} s</div><h1>${esc(t.title)}</h1>
+  <div class="grid g3 restop"><div class="card"><div class="pts" id="sc"></div><div class="bar" style="margin-top:10px"><i id="scb"></i></div><p class="small" id="thr" style="margin:10px 0 0"></p></div>
+  <div class="card" style="grid-column:span 2"><h3>Tematy</h3>${bars(Object.entries(byT).sort((a, b) => a[1].p / a[1].n - b[1].p / b[1].n).map(([k, v]) => [tname(k), pct(v.p, v.n)]), 100, 'c4', '%')}</div></div>
+  ${t.tr ? '' : simHTML(t)}
+  ${hasOpen ? `<div class="callout"><b>Odpowiedzi w polach sprawdza aplikacja według klucza.</b> ✓ – dobrze, ≈ – prawie (np. samo nazwisko, inna forma), ✗ – źle. Dopisek przy poprawnym nazwisku liczy się jako błąd, jak u organizatora. Jeśli uznajesz swoją odpowiedź za poprawną, kliknij <b>„Uznaję”</b> – wynik przeliczy się od razu, a ta sama odpowiedź będzie zaliczana zawsze.${window.claude && !GH ? ' <button class="btn sm" id="claude" hidden>Oceń wątpliwe z Claude</button>' : ''}</div>` : ''}
+  <div class="row noprint resact"><button class="btn pri" id="toSrs">Błędne do powtórek</button>${sh ? `<button class="btn" id="again">Rozwiąż ponownie</button>` : ''}<a class="btn" href="#testy">Testy</a><span class="small muted" id="okbad"></span></div>
+  <h2 class="revh">Przegląd odpowiedzi</h2><div id="rev"></div>
+  ${sh && sh.orig ? origHTML(sh) : ''}`;
+  const draw = () => {
+    rescore2(t);
+    $('#sc').innerHTML = `${fmtPts(t.score)} <span class="small muted">/ ${fmtPts(t.max)} pkt</span>`; $('#scb').style.width = pct(t.score, t.max) + '%';
+    $('#thr').textContent = thr ? `${t.score / Math.max(1, t.max) >= thr[0] ? '✓' : '✗'} ${thr[1]}` : `${pct(t.score, t.max)}% punktów`;
+    $('#okbad').textContent = `${t.res.filter(r => r.fr >= .999).length} dobrze · ${t.res.filter(r => r.fr < .999).length} do poprawy`;
+    $('#rev').innerHTML = tasksOf(t).map((tk, i) => revTask(t, tk, i)).join('');
+  };
+  draw();
+  $('#rev').onclick = e => {
+    const b = e.target.closest('[data-acc]'); if (b) { const [id, fi] = b.dataset.acc.split('|'); const v = ((t.ans[id] || [])[+fi]) || ''; setAcc(accKey(id, fi), v, b.dataset.on !== '1'); persist(); touch('meta'); draw(); return; }
+    const m = e.target.closest('[data-man]'); if (m) { const [id, fi, val] = m.dataset.man.split('|'); t.man[accKey(id, fi)] = +val; persist(); touch('meta'); draw(); return; }
+    const el = e.target.closest('[data-el]'); if (el) { const [id, fi] = el.dataset.el.split('|'); const all = $$(`[data-el="${id}|${fi}"]`); const on = all.filter(x => x.checked).length; t.man[accKey(id, fi)] = Math.round(on / all.length * 100) / 100; persist(); touch('meta'); draw(); }
+  };
+  $('#toSrs').onclick = () => { let n = 0; for (const r of t.res) if (r.fr < .999 && answered(t.ans[r.id])) { S.cards[r.id] = schedule(S.cards[r.id], 'bad', now(), CI[r.id]); touch('c' + shard(r.id)); n++; } persist(); toast(n ? `${n} ${plural(n, 'pytanie trafiło', 'pytania trafiły', 'pytań trafiło')} do powtórek` : 'Bez błędów!'); };
+  const ag = $('#again'); if (ag) ag.onclick = () => startSheet(sh.id, !!t.tr);
+  const s2 = $('#sim2'); if (s2) s2.onclick = () => startTest({ ...PRESETS.find(x => x.kind === 'okr2'), title: 'Symulacja okręgowego – cz. II', sim: t.sim, part: 2 });
+  if (!t.saved && !t.tr) { t.saved = true; save(); }
+  claudeGrade2(t, draw);
+  if (sh && sh.orig) bindOrig(sh);
+}
+function revTask(t, tk, i) {
+  const ev = evalTask(tk, t.ans, t.man);
+  return `<section class="tk rev"><div class="tkh"><span><b>Zadanie ${esc(tk.no)}.</b>${tk.title ? ' ' + esc(tk.title) : ''}</span><span class="verdict ${ev.pts >= tk.pts ? 'ok' : ev.pts > 0 ? 'mid' : 'bad'}">${fmtPts(ev.pts)} / ${fmtPts(tk.pts)} pkt</span></div>
+  ${tk.ids.map(id => revItem(t, CI[id], ev.items[id])).join('')}</section>`;
+}
+function revItem(t, c, e) {
+  if (!c || !e) return '';
+  const v = t.ans[c.id];
+  if (c.k === 'mc') return `<div class="it"><div class="fq">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.o.map((o, j) => optRev(c, j, (v || []).includes(LET[j]), 'div')).join('')}<div class="mcsum">Twoja odpowiedź: <b>${v && v.length ? v.join(', ') : 'brak'}</b> · klucz: <b>${c.ans.split('').join(', ')}</b>${e.alt ? ' · <span class="ok-t">zaliczona jako wariant klucza</span>' : ''}</div>${altNote(c)}${exNotes(c)}<div class="src">${esc(c.src || '')}</div></div>`;
+  const F = fieldsOf(c);
+  const rows = F.map((fd, i) => {
+    const st = e.st[i], val = v && v[i];
+    let your = '', key = '';
+    if (fd.m === 'pick') { your = val || ''; key = fd.k[0]; }
+    else if (fd.m === 'multi') { your = (val || []).map(x => fd.o[x]).join(', '); key = fd.k.join(', '); }
+    else if (fd.m === 'ord') { your = (val || []).map((x, p) => `${p + 1}. ${fd.o[x]}`).join(' · '); key = fd.k.map((x, p) => `${p + 1}. ${x}`).join(' · '); }
+    else if (fd.m === 'long') { your = val || ''; key = ''; }
+    else if (fd.m === 'set') { your = val || ''; key = ''; }
+    else { your = val || ''; key = fd.k[0] || ''; }
+    const canAcc = ['txt', 'num', 'map', 'set'].includes(fd.m) && val && String(val).trim() && st !== 'empty';
+    const accOn = canAcc && isAcc(accKey(c.id, i), val);
+    let extra = '';
+    if (fd.m === 'long') {
+      const els = String(c.a).split(/(?<=[.;])\s+(?=[A-ZŁŚŻ0-9„(])/).filter(x => x.trim().length > 3);
+      const cur = t.man[accKey(c.id, i)];
+      extra = `<div class="small" style="margin-top:6px">Zaznacz elementy klucza, które są w Twojej wypowiedzi (punkty liczą się proporcjonalnie):</div><div class="kel">${els.map((x, j) => `<label class="ck small"><input type="checkbox" data-el="${c.id}|${i}" ${cur != null && j < Math.round(cur * els.length) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>`;
+    }
+    return `<div class="rrow ${st}"><span class="rlab">${esc(fd.l || (F.length > 1 ? `pole ${i + 1}` : 'odpowiedź'))}</span><span class="ryour">${your ? esc(your).replace(/\n/g, '<br>') : '<span class="muted">brak</span>'}</span>${key ? `<span class="rkey">${esc(key)}</span>` : '<span></span>'}<span class="fst ${st}">${ST_TXT[st] || ''}</span>${canAcc && (st !== 'ok' || accOn) ? `<button class="btn sm ${accOn ? 'on' : ''}" data-acc="${c.id}|${i}" data-on="${accOn ? 1 : 0}">${accOn ? 'Uznane ✓ (cofnij)' : 'Uznaję'}</button>` : ''}${extra}</div>`;
+  }).join('');
+  return `<div class="it"><div class="iq">${c.k === 'op' ? esc(c.q) : c.q}</div><div class="rtab">${rows}</div>${F.some(f => f.m === 'set') || F[0].m === 'long' ? `<div class="keyrow small"><span class="muted">Klucz${F.some(f => f.m === 'set') ? ' (kolejność dowolna)' : ''}:</span> ${esc(c.a)}</div>` : ''}${exNotes(c)}<div class="src">${esc(c.src || '')}</div></div>`;
+}
+function origHTML(s) {
+  if (GH) return `<details class="tstage orig"><summary><b>Oryginał arkusza</b><span class="small muted">plik organizatora (COPTIOSH)</span></summary><div class="row" style="padding:0 16px 16px">${s.uT ? `<a class="btn" href="${s.uT}" target="_blank" rel="noopener">Arkusz</a>` : ''}${s.uK ? `<a class="btn" href="${s.uK}" target="_blank" rel="noopener">Klucz</a>` : ''}</div></details>`;
+  return `<details class="tstage orig" id="orig"><summary><b>Pokaż oryginał</b><span class="small muted">skany arkusza (${s.T.length} str.) i klucza (${s.K.length} str.)</span></summary><div style="padding:0 16px 16px"><div class="seg"><button class="on" data-ov="T">Arkusz</button>${s.K.length ? '<button data-ov="K">Klucz</button>' : ''}</div><div class="pages" id="opg"></div></div></details>`;
+}
+function bindOrig(s) {
+  const d = $('#orig'); if (!d || GH) return;
+  const show = v => { $('#opg').innerHTML = s[v].map((p, i) => `<img loading="lazy" src="media/ark/${p}" alt="${v === 'T' ? 'Arkusz' : 'Klucz'} – strona ${i + 1}">`).join(''); $$('[data-ov]', d).forEach(b => b.classList.toggle('on', b.dataset.ov === v)); };
+  $$('[data-ov]', d).forEach(b => b.onclick = () => show(b.dataset.ov));
+  d.addEventListener('toggle', () => { if (d.open && !$('#opg').innerHTML) show('T'); });
+}
+async function claudeGrade2(t, draw) {
+  const btn = $('#claude'); if (!btn || !window.claude || typeof window.claude.use !== 'function') return;
+  let sample = null; try { sample = await window.claude.use('sample'); } catch (e) {}
+  if (!sample) return; btn.hidden = false;
+  btn.onclick = async () => {
+    const list = [];
+    for (const tk of tasksOf(t)) { const ev = evalTask(tk, t.ans, t.man); for (const id of tk.ids) { const c = CI[id], e = ev.items[id]; if (!c || c.k === 'mc') continue; fieldsOf(c).forEach((fd, i) => { const v = (t.ans[id] || [])[i]; if (['txt', 'num', 'map', 'set'].includes(fd.m) && v && (e.st[i] === 'near' || e.st[i] === 'bad')) list.push({ nr: list.length + 1, id, fi: i, pytanie: String(c.q).replace(/<[^>]+>/g, ''), pole: fd.l || '', klucz: fd.m === 'set' ? c.a : (fd.k[0] || c.a), odpowiedz_ucznia: v }); }); } }
+    if (!list.length) { toast('Nie ma wątpliwych odpowiedzi'); return; }
+    btn.disabled = true; btn.textContent = 'Claude ocenia…';
+    const prompt = `Jesteś egzaminatorem Olimpiady Wiedzy o Prawach Człowieka. Oceń każdą odpowiedź ucznia według klucza organizatora: literówka w nazwisku lub nazwie to błąd, dopisek przy nazwisku to błąd, kolejność słów i wielkość liter nie mają znaczenia, sens musi się zgadzać z kluczem. Zwróć wyłącznie tablicę JSON: [{"nr":1,"ok":true,"uwaga":"krótko po polsku"}].\n\n${JSON.stringify(list.map(({ id, fi, ...x }) => x))}`;
+    try {
+      const out = await sample(prompt, { modelTier: 'quick' });
+      const m = (out.text || '').match(/\[[\s\S]*\]/); const arr = m ? JSON.parse(m[0]) : []; let n = 0;
+      for (const v of arr) { const x = list[v.nr - 1]; if (x && v.ok) { setAcc(accKey(x.id, x.fi), x.odpowiedz_ucznia, true); n++; } }
+      persist(); touch('meta'); draw(); btn.textContent = `Claude uznał ${n} z ${list.length}`;
+    } catch (e) { btn.disabled = false; btn.textContent = 'Oceń wątpliwe z Claude'; toast(e && e.code === 'rate_limited' ? 'Za dużo zapytań – spróbuj za chwilę' : 'Ocena niedostępna'); }
+  };
+}
+
+/* ---------- arkusze: lista i karta arkusza ---------- */
+function startSheet(id, tr) {
+  const s = sheetById(id); if (!s) { toast('Nie ma takiego arkusza'); return; }
+  const tasks = sheetTasks(s);
+  runStart({ kind: s.part === 'aut' ? 'arkaut' : s.part, sid: s.id, title: sheetTitle(s) + (tr ? ' – trening' : ''), tasks, mins: tr ? 0 : s.min, tr });
+}
+function sheetBest(id) { const L = S.tests.filter(t => t.sid === id && !t.tr); if (!L.length) return null; return L.reduce((a, t) => (t.score / t.max > a.score / a.max ? t : a), L[0]); }
+function archiveHTML() {
+  const tab = S.settings.atab || 'okr2';
+  const parts = ['szk', 'okr1', 'okr2', 'ctr1', 'ctr2', 'aut'];
+  const L = allSheets().filter(s => s.part === tab).sort((a, b) => b.y - a.y || a.id.localeCompare(b.id));
+  return `<div class="seg" id="atab">${parts.map(p => `<button data-at="${p}" class="${p === tab ? 'on' : ''}">${{ szk: 'Szkolny', okr1: 'Okręgowy cz. I', okr2: 'Okręgowy cz. II', ctr1: 'Centralny cz. I', ctr2: 'Centralny cz. II', aut: 'Prognozy' }[p]}</button>`).join('')}</div>
+  <div class="arklist">${L.map(s => { const b = sheetBest(s.id); return `<div class="arkrow"><a href="#arkusz-${s.id.replace(/_/g, '-')}" class="arkt"><b>${s.part === 'aut' ? esc(s.name) : `${s.ed} edycja · ${s.yr}`}</b><span class="small muted">${fmtPts(s.pts)} pkt · ${s.min} min${s.zm ? ' · ' + esc(s.zm) : ''}${b ? ` · <span class="okt">najlepiej ${fmtPts(b.score)}/${fmtPts(b.max)}</span>` : ''}</span></a><span class="row"><button class="btn pri sm" data-sh="${s.id}">Rozwiąż</button><button class="btn sm" data-sht="${s.id}">Trening</button></span></div>`; }).join('')}</div>`;
+}
+function bindArchive(root) {
+  const at = $('#atab', root); if (at) at.onclick = e => { const b = e.target.closest('[data-at]'); if (!b) return; S.settings.atab = b.dataset.at; persist(); const box = $('#arch', root); box.innerHTML = archiveHTML(); bindArchive(root); };
+  $$('[data-sh]', root).forEach(b => b.onclick = () => startSheet(b.dataset.sh, false));
+  $$('[data-sht]', root).forEach(b => b.onclick = () => startSheet(b.dataset.sht, true));
+}
+function vArkusze() { S.settings.tdArch = 1; go('#testy'); }
+function vArkusz(app, a, b) {
+  const id = [a, b].filter(Boolean).join('_').replace(/-/g, '_'); const s = sheetById(id); if (!s) { go('#testy'); return; }
+  const tasks = sheetTasks(s), hist = S.tests.filter(t => t.sid === s.id && !t.tr).slice().reverse();
+  const tys = {}; for (const t of tasks) { const k = t.ty || 'mc'; tys[k] = (tys[k] || 0) + t.pts; }
+  app.innerHTML = `<div class="small"><a href="#testy">← Testy</a></div><div class="eyebrow" style="margin-top:12px">${esc(s.name)}</div><h1>${s.part === 'aut' ? esc(s.name) : `${s.ed} OWPC · ${s.yr}`}</h1>${s.zm ? `<p class="lead">Program zmienny: ${esc(s.zm)}</p>` : ''}
+  ${runBanner()}
+  <div class="card"><p style="margin-top:0">${s.mc ? `${s.pts} pytań wielokrotnego wyboru (jedna lub kilka poprawnych odpowiedzi; punkt tylko za komplet liter), ${s.min} min.` : `${tasks.length} ${plural(tasks.length, 'zadanie', 'zadania', 'zadań')}, ${fmtPts(s.pts)} pkt, ${s.min} min. Każdy podpunkt ma osobne pole; mapy, chronologie i zadania „zaznacz” rozwiązujesz klikając.`}${s.part === 'aut' ? ' Zadania autorskie ułożone według schematów z lat 2013–2025 – nie są arkuszem organizatora.' : ''}</p>
+  <div class="row"><button class="btn pri" id="go">Rozwiąż interaktywnie (${s.min} min)</button><button class="btn" id="tr">Trening – odpowiedź po każdym zadaniu</button></div></div>
+  ${!s.mc ? `<h2>Zadania w arkuszu</h2><div class="card"><ol class="tlist">${tasks.map(t => `<li><span>${esc(t.title)}</span><span class="mono small muted">${fmtPts(t.pts)} pkt</span></li>`).join('')}</ol></div>` : ''}
+  ${hist.length ? `<h2>Twoje podejścia</h2><div class="card">${hist.map(t => `<a href="#wynik-${t.id}" style="text-decoration:none;color:inherit">${testRow(t)}</a>`).join('')}</div>` : ''}
+  ${s.orig ? origHTML(s) : ''}`;
+  bindBanner(app); $('#go').onclick = () => startSheet(s.id, false); $('#tr').onclick = () => startSheet(s.id, true); if (s.orig) bindOrig(s);
+}
+// wyniki z silnika v2 (zwykłe i treningi)
+function vWynik(app, id) {
+  if (id === 'tr') { if (!LASTTR) { go('#testy'); return; } vWynik2(app, LASTTR); return; }
+  const t = S.tests.find(x => x.id === id); if (!t) { go('#testy'); return; }
+  if (t.v === 2) { vWynik2(app, t); return; }
+  vWynikOld(app, id);
+}
+
+/* ---------- SCHEMATY PYTAŃ: co się powtarza w arkuszach, ściąga z kluczem i test z każdego schematu ---------- */
+const STC = { s: 'szk.', o1: 'okr. I', o2: 'okr. II', c1: 'centr. I', c2: 'centr. II', q: 'quiz' };
+const SCHN = { szk: 'szkolny', okr1: 'okręg. I', okr2: 'okręg. II', ctr1: 'centr. I', ctr2: 'centr. II', qz: 'quiz' };
+const schById = id => D.schemy.sch.find(x => x.id === id);
+function rowQ(c) { if (!c) return ''; if (c.k === 'qz') return esc(`${String(c.cat || '').replace(/:\s*$/, '')}: ${c.q}`); return c.k === 'mc' ? c.q : esc(c.q); }
+function rowA(c) { if (!c) return ''; if (c.k === 'mc') return c.ans.split('').map(L => c.o[LET.indexOf(L)]).join('; '); return esc(c.a); }
+function schWhere(w) { return w.split(' ').map(x => { const m = /^(\d{4})(s|o1|o2|c1|c2|q)$/.exec(x); return m ? `<span class="yr">${m[1]}<small>${STC[m[2]]}</small></span>` : ''; }).join(''); }
+function schStages(x) { return Object.entries(x.st).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="stg">${SCHN[k] || k} <b>${v}</b></span>`).join(''); }
+function schTest(x, tr) {
+  const rows = x.rows.slice(); const rep = rows.filter(r => r[1] > 1).map(r => r[0]), one = shuffle(rows.filter(r => r[1] === 1).map(r => r[0]));
+  const aut = shuffle(x.aut || []).slice(0, 5);
+  const ids = shuffle([...rep.slice(0, 12), ...one.slice(0, 20 - Math.min(12, rep.length) - aut.length), ...aut]).filter(id => CI[id]).slice(0, 20);
+  if (!ids.length) { toast('Brak pytań w tym schemacie'); return; }
+  const tasks = ids.map((id, i) => { const c = CI[id], F = fieldsOf(c); return { no: String(i + 1), title: '', pts: c.k === 'mc' ? 1 : Math.max(1, F.length), ids: [id] }; });
+  runStart({ kind: 'custom', title: `Schemat: ${x.n}` + (tr ? ' – trening' : ''), tasks, mins: tr ? 0 : Math.round(tasks.reduce((a, t) => a + t.pts, 0) * 1.1), tr });
+}
+function vSchematy(app, a, b) {
+  if (!D.schemy) { app.innerHTML = '<div class="empty">Brak danych.</div>'; return; }
+  if (a) return vSchemat(app, b ? a + '-' + b : a);
+  const SC = D.schemy.sch, tot = SC.reduce((s, x) => s + x.ids.length, 0), rep = SC.reduce((s, x) => s + x.rows.filter(r => r[1] > 1).reduce((t, r) => t + r[1], 0), 0);
+  const top = SC.filter(x => x.id !== 'akt').slice().sort((p, q) => (q.yrs * 3 + q.rep + q.ids.length / 20) - (p.yrs * 3 + p.rep + p.ids.length / 20)).slice(0, 10);
+  const card = x => { const r = x.rows.filter(r => r[1] > 1).slice(0, 3); return `<a class="schc" href="#schematy-${x.id}"><b>${esc(x.n)}</b><span class="small muted">${esc(x.how)}</span><span class="schs">${schStages(x)}</span><span class="small"><b>${x.ids.length}</b> pytań w ${x.yrs} z 13 lat · <b>${x.rep}</b> powtórzonych${(x.aut || []).length ? ` · ${x.aut.length} autorskich` : ''}</span>${r.length ? `<span class="schr">${r.map(z => `<span>×${z[1]} ${rowQ(CI[z[0]]).replace(/<[^>]+>/g, '').slice(0, 90)} → <b>${rowA(CI[z[0]]).replace(/<[^>]+>/g, '').slice(0, 50)}</b></span>`).join('')}</span>` : ''}</a>`; };
+  app.innerHTML = `<div class="eyebrow">Analiza arkuszy 2013–2025</div><h1>Schematy pytań</h1>
+  <p class="lead">Wszystkie ${tot} pytania z 13 lat – testy szkolne i okręgowe, zadania otwarte okręgowe i centralne, quizy finałowe – rozpisane na ${SC.length} powtarzających się schematów. Przy każdym: jak pytają, na jakim etapie, ściąga ze wszystkimi pytaniami i kluczem (najpierw te, które padły kilka razy) i test tylko z tego schematu.</p>
+  <div class="grid g3"><div class="card kpi"><div class="n">${SC.length}</div><div class="l">schematów w ${D.schemy.grp.length} działach</div></div><div class="card kpi"><div class="n">${rep}</div><div class="l">pytań, które padły więcej niż raz (${pct(rep, tot)}%)</div></div><div class="card kpi"><div class="n">${top.length}</div><div class="l">schematów obecnych prawie co roku – od nich zacznij</div></div></div>
+  <div class="row noprint" style="margin:14px 0 0"><button class="btn" id="pdfS">PDF: wszystkie schematy z kluczem</button><span class="small muted">ok. 150 stron A4 · każdy schemat ma też własny PDF</span></div>
+  <h2>Od tego zacznij: schematy z prawie każdego roku</h2><div class="schgrid">${top.map(card).join('')}</div>
+  ${D.schemy.grp.map(([g, n]) => { const L = SC.filter(x => x.g === g); return L.length ? `<h2>${esc(n)}</h2><div class="schgrid">${L.map(card).join('')}</div>` : ''; }).join('')}`;
+  $('#pdfS').onclick = () => downloadPdf('schematy', 'Schematy pytań');
+}
+function vSchemat(app, id) {
+  const x = schById(id); if (!x) { go('#schematy'); return; }
+  const g = (D.schemy.grp.find(z => z[0] === x.g) || [0, ''])[1];
+  const lim = 80;
+  const rowHTML = r => { const c = CI[r[0]]; return c ? `<tr><td class="mono small ${r[1] > 1 ? 'rep' : ''}">${r[1] > 1 ? '×' + r[1] : ''}</td><td>${rowQ(c)}</td><td><b>${rowA(c)}</b></td><td class="yrs">${schWhere(r[2])}</td></tr>` : ''; };
+  app.innerHTML = `<div class="small"><a href="#schematy">← Schematy pytań</a></div><div class="eyebrow" style="margin-top:12px">${esc(g)}</div><h1>${esc(x.n)}</h1>
+  <p class="lead">${esc(x.how)}</p>
+  <div class="card"><div class="schs">${schStages(x)}</div><p class="small" style="margin:8px 0 0"><b>${x.ids.length}</b> pytań w ${x.yrs} z 13 lat · <b>${x.rep}</b> pytań padło więcej niż raz · ok. ${fmtPts(x.pts)} pkt w arkuszach zadań otwartych${(x.aut || []).length ? ` · ${x.aut.length} pytań autorskich (prognoza) w teście` : ''}</p>
+  <div class="row" style="margin-top:12px"><button class="btn pri" id="st">Test z tego schematu (20 pytań)</button><button class="btn" id="tr">Trening</button><a class="btn" href="#sesja-x-${x.id}">Fiszki</a><button class="btn" id="pr">Ściąga PDF</button></div></div>
+  <h2>Ściąga: wszystkie pytania tego schematu z kluczem</h2>
+  <p class="small muted">Najpierw pytania, które padły kilka razy (×N). Rok = rok szkolny edycji (2015 = 2015/16). Odpowiedzi według klucza organizatora z poprawkami kursu; pytania o „obecny” stan pokazują stan z dnia testu.</p>
+  <input type="search" id="sf" placeholder="Szukaj w ściądze…" style="margin:4px 0 10px">
+  <div class="card tw"><table class="schtab"><thead><tr><th></th><th>Pytanie</th><th>Odpowiedź</th><th>Gdzie</th></tr></thead><tbody id="sb">${x.rows.slice(0, lim).map(rowHTML).join('')}</tbody></table>${x.rows.length > lim ? `<button class="btn sm" id="more" style="margin-top:10px">Pokaż wszystkie (${x.rows.length})</button>` : ''}</div>`;
+  $('#st').onclick = () => schTest(x, false); $('#tr').onclick = () => schTest(x, true);
+  const more = $('#more'); if (more) more.onclick = () => { $('#sb').innerHTML = x.rows.map(rowHTML).join(''); more.remove(); };
+  $('#sf').oninput = e => { const f = fold(e.target.value.trim()); $('#sb').innerHTML = (f ? x.rows.filter(r => { const c = CI[r[0]]; return c && fold(rowQ(c) + ' ' + rowA(c)).includes(f); }) : x.rows.slice(0, lim)).map(rowHTML).join(''); if (more && document.body.contains(more)) more.hidden = !!f; };
+  $('#pr').onclick = () => downloadPdf('sch-' + x.id, 'Ściąga: ' + x.n);
+}
+
 /* ---------- QUIZ FINAŁOWY ---------- */
 function vQuiz(app) {
   if (!QZ) {
@@ -1042,9 +1438,11 @@ function vQuiz(app) {
   const q = QZ;
   if (q.i >= q.items.length) {
     const t = { id: 'q' + Date.now().toString(36), kind: 'quiz', title: 'Quiz finałowy', date: now(), dur: 0, max: 10, res: q.res, score: q.score, saved: true };
-    S.tests.push(t); for (const r of q.res) if (!r.pts) S.cards[r.id] = schedule(S.cards[r.id], 'bad', now()); save();
-    app.innerHTML = `<div class="sess"><div class="eyebrow">Quiz finałowy</div><h1>${q.score} / 10 pkt</h1><p class="lead">${q.score >= 8 ? 'Poziom podium.' : q.score >= 6 ? 'Dobrze – w finale liczy się każdy punkt, bo quiz rozstrzyga remisy.' : 'Trenuj szybkie odpowiedzi: 15 sekund to mało na zastanawianie się.'}</p><div class="card">${q.res.map(r => { const c = CI[r.id]; return `<div class="tq"><div class="h"><span>${esc(c.cat)}</span><span class="verdict ${r.pts ? 'ok' : 'bad'}">${r.pts} pkt</span></div><div>${esc(c.q)}</div><div class="ans">${esc(c.a)}</div></div>`; }).join('')}</div><div class="row"><button class="btn pri" id="again">Jeszcze raz</button><a class="btn" href="#testy">Testy</a></div></div>`;
-    $('#again').onclick = () => { QZ = null; vQuiz(app); }; return;
+    S.tests.push(t); save();
+    app.innerHTML = `<div class="sess"><div class="eyebrow">Quiz finałowy</div><h1>${q.score} / 10 pkt</h1><p class="lead">${q.score >= 8 ? 'Poziom podium.' : q.score >= 6 ? 'Dobrze – w finale liczy się każdy punkt, bo quiz rozstrzyga remisy.' : 'Trenuj szybkie odpowiedzi: 15 sekund to mało na zastanawianie się.'}</p><div class="card">${q.res.map(r => { const c = CI[r.id]; return `<div class="tq"><div class="h"><span>${esc(c.cat)}</span><span class="verdict ${r.pts ? 'ok' : 'bad'}">${r.pts} pkt</span></div><div>${esc(c.q)}</div><div class="ans">${esc(c.a)}</div></div>`; }).join('')}</div><div class="row"><button class="btn pri" id="again">Jeszcze raz</button>${q.res.some(r => !r.pts) ? '<button class="btn" id="qsrs">Błędne do powtórek</button>' : ''}<a class="btn" href="#testy">Testy</a></div></div>`;
+    $('#again').onclick = () => { QZ = null; vQuiz(app); };
+    const qs = $('#qsrs'); if (qs) qs.onclick = () => { let n = 0; for (const r of q.res) if (!r.pts) { S.cards[r.id] = schedule(S.cards[r.id], 'bad', now(), CI[r.id]); touch('c' + shard(r.id)); n++; } persist(); qs.disabled = true; toast(`${n} ${plural(n, 'pytanie trafiło', 'pytania trafiły', 'pytań trafiło')} do powtórek`); };
+    return;
   }
   const c = q.items[q.i];
   app.innerHTML = `<div class="sess"><div class="sbar"><span class="mono small">Pytanie ${q.i + 1}/10</span><span class="sp"></span><span class="mono">${q.score} pkt</span></div>
@@ -1061,27 +1459,6 @@ function vQuiz(app) {
   }
   $$('[data-p]').forEach(b => b.onclick = () => { const p = +b.dataset.p; q.score += p; q.res.push({ id: c.id, k: 'qz', user: q.typed, pts: p }); q.i++; q.phase = 'ready'; vQuiz(app); });
   function reveal() { clearInterval(q.timer); q.phase = 'show'; vQuiz(app); }
-}
-
-/* ---------- ARKUSZE ---------- */
-function vArkusze(app) {
-  const parts = [['okr2', 'Okręgowy – część II'], ['ctr1', 'Centralny – część I'], ['ctr2', 'Centralny – część II']];
-  app.innerHTML = `<div class="eyebrow">Oryginały z coptiosh.eu</div><h1>Arkusze archiwalne</h1>
-  <p class="lead">Wszystkie ${D.sheets.length} arkusze z zadaniami otwartymi (okręgowy cz. II, centralny cz. I i II) z lat 2013/14–2025/26 – ${GH ? 'z linkami do testu i klucza na stronie organizatora' : 'strony testu i klucza'}. Rozwiąż na kartce z zegarem, potem sprawdź kluczem i zapisz wynik. Testy wyboru (szkolne i okręgowe cz. I) są w całości w fiszkach i generatorze.</p>
-  ${parts.map(([p, n]) => `<h2>${n}</h2><div class="grid g4">${D.sheets.filter(s => s.part === p).slice().reverse().map(s => `<a class="tile" href="#arkusz-${s.id.replace('_', '-')}"><b>${s.ed} edycja · ${s.yr}</b><span>${s.zm ? esc(s.zm) + '<br>' : ''}${s.T.length} str. testu${s.n ? ` · ${s.n} fiszek` : ''}${S.sheets[s.id] ? `<br><b class="chip ok">${S.sheets[s.id].pts}/${s.pts} pkt</b>` : ''}</span></a>`).join('')}</div>`).join('')}`;
-}
-function vArkusz(app, a, b) {
-  const id = b ? a + '_' + b : a; const s = D.sheets.find(x => x.id === id); if (!s) { go('#arkusze'); return; }
-  const n = CARDS.filter(c => c.sid === s.id).length;
-  app.innerHTML = `<div class="small"><a href="#arkusze">← Arkusze</a></div>
-  <div class="eyebrow" style="margin-top:12px">${esc(s.name)}</div><h1>${s.ed} OWPC · ${s.yr}</h1>${s.zm ? `<p class="lead">Program zmienny: ${esc(s.zm)}</p>` : ''}
-  <div class="card row between"><span class="row"><button class="btn pri" id="tm">Start: ${s.min} min</button><span class="timer" id="tmv"></span></span><span class="row"><label class="row small">Mój wynik: <input type="number" id="mp" min="0" max="${s.pts}" style="width:90px" value="${S.sheets[s.id] ? S.sheets[s.id].pts : ''}"> / ${s.pts}</label><button class="btn sm" id="sv">Zapisz</button>${n ? `<a class="btn sm" href="#sesja-s-${s.id.replace('_', '-')}">Fiszki z arkusza (${n})</a>` : ''}</span></div>
-  ${GH ? `<div class="card"><p style="margin-top:0">Oryginalny arkusz i klucz są na stronie organizatora (COPTIOSH). Otwórz test, rozwiąż go z zegarem, potem sprawdź kluczem i wpisz wynik powyżej.</p><div class="row"><a class="btn pri" href="${s.uT}" target="_blank" rel="noopener">Otwórz test (${s.T.length} str.)</a>${s.uK ? `<a class="btn" href="${s.uK}" target="_blank" rel="noopener">Otwórz klucz</a>` : ''}</div><p class="small muted" style="margin-bottom:0">Pliki .docx otwierają się w Wordzie, Google Docs lub w podglądzie telefonu.</p></div>` : `<div class="seg"><button class="on" data-v="T">Test (${s.T.length} str.)</button><button data-v="K">Klucz (${s.K.length} str.)</button></div>
-  <div class="pages" id="pg"></div>`}`;
-  const show = v => { $('#pg').innerHTML = s[v].map((p, i) => `<img loading="lazy" src="media/ark/${p}" alt="${v === 'T' ? 'Test' : 'Klucz'} – strona ${i + 1}">`).join(''); $$('.seg [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
-  if (!GH) { $$('.seg [data-v]').forEach(b => b.onclick = () => show(b.dataset.v)); show('T'); }
-  let tmr = null; $('#tm').onclick = () => { const end = now() + s.min * 60000; clearInterval(tmr); tmr = setInterval(() => { const l = end - now(); const el = $('#tmv'); if (!el) { clearInterval(tmr); return; } if (l <= 0) { el.textContent = 'koniec czasu'; clearInterval(tmr); return; } el.textContent = `${Math.floor(l / 60000)}:${String(Math.floor(l % 60000 / 1000)).padStart(2, '0')}`; }, 500); };
-  $('#sv').onclick = () => { const v = +$('#mp').value; if (isNaN(v)) return; S.sheets[s.id] = { pts: v, date: now() }; save(); toast('Zapisano wynik'); };
 }
 
 /* ---------- MAPA ---------- */
@@ -1231,7 +1608,7 @@ function vSzukaj(app) {
   let tt; $('#q').oninput = () => { clearTimeout(tt); tt = setTimeout(run, 200); };
 }
 function vWiecej(app) {
-  app.innerHTML = `<h1>Więcej</h1><div class="grid g2">${[['analiza', 'Analiza etapów', 'co i jakie zadania są na okręgowym, a co na centralnym'], ['arkusze', 'Arkusze archiwalne', 'oryginalne strony testów i kluczy'], ['mapa', 'Mapa Europy', 'numery, stolice, NATO/UE, siedziby'], ['quiz', 'Quiz finałowy', '10 pytań, 15 sekund na każde'], ['szukaj', 'Szukaj', 'we wszystkich fiszkach i lekcjach'], ['ustawienia', 'Ustawienia', 'limit nowych kart, kopia postępu']].map(([h, n, d]) => `<a class="tile" href="#${h}"><b>${n}</b><span>${d}</span></a>`).join('')}</div>`;
+  app.innerHTML = `<h1>Więcej</h1><div class="grid g2">${[['schematy', 'Schematy pytań', 'co się powtarza w arkuszach: ściąga z kluczem i test z każdego schematu'], ['analiza', 'Analiza etapów', 'co i jakie zadania są na okręgowym, a co na centralnym'], ['testy', 'Arkusze archiwalne', 'wszystkie testy organizatora 2013–2025 do rozwiązania na ekranie'], ['mapa', 'Mapa Europy', 'numery, stolice, NATO/UE, siedziby'], ['quiz', 'Quiz finałowy', '10 pytań, 15 sekund na każde'], ['szukaj', 'Szukaj', 'we wszystkich fiszkach i lekcjach'], ['ustawienia', 'Ustawienia', 'limit nowych kart, kopia postępu']].map(([h, n, d]) => `<a class="tile" href="#${h}"><b>${n}</b><span>${d}</span></a>`).join('')}</div>`;
 }
 function fcHTML() {
   const f = S.settings.fz; const fc = forecast(f ? (c => filterCard(c, f)) : null, 14); const mx = Math.max(1, ...fc);
@@ -1267,13 +1644,13 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261205a')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261213b')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
   // filtr sesji „z arkusza”
   window.addEventListener('hashchange', route);
-  const _vS = vSesja; vSesja = function (app, a, b) { if (a === 's' && b && !SESS) { const sid = b.includes('_') ? b : b.replace('-', '_'); const list = CARDS.filter(c => c.sid === sid || c.sid === a + '_' + b); SESS = { q: list.slice(), i: 0, done: 0, ok: 0, back: false, sel: new Set(), typed: '', again: [], isNew: new Set(list.filter(c => !S.cards[c.id]).map(c => c.id)) }; } return _vS(app, a, b); };
+  const _vS = vSesja; vSesja = function (app, a, b) { if (a === 'x' && b && !SESS) { const x = schById(b) || schById(b.replace('_', '-')); const list = x ? [...x.ids, ...(x.aut || [])].map(id => CI[id]).filter(Boolean) : []; SESS = { q: shuffle(list), i: 0, done: 0, ok: 0, back: false, sel: new Set(), typed: '', again: [], isNew: new Set(list.filter(c => !S.cards[c.id]).map(c => c.id)) }; } if (a === 's' && b && !SESS) { const sid = b.includes('_') ? b : b.replace('-', '_'); const list = CARDS.filter(c => c.sid === sid || c.sid === a + '_' + b); SESS = { q: list.slice(), i: 0, done: 0, ok: 0, back: false, sel: new Set(), typed: '', again: [], isNew: new Set(list.filter(c => !S.cards[c.id]).map(c => c.id)) }; } return _vS(app, a, b); };
   route(); syncInit();
   if (GH) {
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}

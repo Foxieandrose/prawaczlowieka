@@ -115,3 +115,24 @@ html[data-skin="onz"][data-owpc="dark"]{--bg:#03121E;--card:#082338;--fg:#E8F5FD
   --z-band:#0B6FA6;--z-band2:#085B8A;--z-deep:#03121E;--z-sh:0 2px 0 rgba(0,0,0,.3),0 20px 44px -24px rgba(0,0,0,.85);--z-ring:rgba(92,200,245,.6)}}
 @media (max-width:640px){html[data-skin="onz"] .tile{padding:16px 14px;border-left-width:6px}html[data-skin="onz"] .tile::after{display:none}html[data-skin="onz"] .tile b{font-size:17px}}
 html[data-skin="onz"] .g4>.tile{padding:16px 14px;border-left-width:6px}html[data-skin="onz"] .g4>.tile::after{display:none}html[data-skin="onz"] .g4>.tile b{font-size:17px}
+/* ===== szlify graficzne 13 XII: pasek kart rysowany wewnątrz zaokrąglenia, etykiety wykresów bez ucinania ===== */
+html[data-skin="onz"] .card{border-top:0;padding-top:30px;position:relative;box-shadow:var(--z-sh)}
+html[data-skin="onz"] .card::before{content:"";position:absolute;top:14px;left:22px;width:40px;height:5px;border-radius:9px;background:var(--z-band);opacity:.9}
+@media (max-width:520px){html[data-skin="onz"] .card{padding-top:28px}html[data-skin="onz"] .card::before{left:15px;top:12px}}
+html[data-skin="onz"] .tile{border-left:0;padding-left:30px;box-shadow:inset 9px 0 0 var(--z-band),var(--z-sh)}
+html[data-skin="onz"] .face{border-top:0;padding-top:32px;box-shadow:var(--z-sh)}html[data-skin="onz"] .face:not(.b){position:relative}
+html[data-skin="onz"] .face::before{content:"";position:absolute;top:14px;left:50%;width:56px;margin-left:-28px;height:5px;border-radius:9px;background:var(--z-band)}
+html[data-skin="onz"] .grade .g1,html[data-skin="onz"] .grade .g2,html[data-skin="onz"] .grade .g3,html[data-skin="onz"] .grade .g4{border-top:0}
+html[data-skin="onz"] .grade .g1{box-shadow:inset 0 5px 0 var(--bad)}html[data-skin="onz"] .grade .g2{box-shadow:inset 0 5px 0 #E8A33B}html[data-skin="onz"] .grade .g3{box-shadow:inset 0 5px 0 var(--ok)}html[data-skin="onz"] .grade .g4{box-shadow:inset 0 5px 0 var(--z-band)}
+@media (max-width:640px){html[data-skin="onz"] .tile,html[data-skin="onz"] .g4>.tile{border-left:0;padding-left:20px;box-shadow:inset 6px 0 0 var(--z-band),var(--z-sh)}}
+html[data-skin="onz"] .g4>.tile{border-left:0;padding-left:20px;box-shadow:inset 6px 0 0 var(--z-band),var(--z-sh)}
+.hb{grid-template-columns:minmax(140px,280px) minmax(0,1fr) 54px;margin:7px 0}
+.hb .lbl{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+.hb .t{height:12px;border-radius:999px}.hb .t i{border-radius:999px}
+html[data-skin="onz"] .hb .t{background:color-mix(in srgb,var(--un) 14%,var(--card))}
+/* silnik testów w skórce ONZ */
+html[data-skin="onz"] .tk{border:0;border-radius:24px;box-shadow:var(--z-sh);padding:18px 20px}
+html[data-skin="onz"] .tk .tkh{font-family:var(--serif)}
+html[data-skin="onz"] .arkrow{border:0;border-radius:18px;background:var(--card);box-shadow:var(--z-sh)}
+html[data-skin="onz"] .pgn{border-radius:10px}
+html[data-skin="onz"] .chip.on{background:var(--z-band);border-color:var(--z-band);color:#fff}
