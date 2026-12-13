@@ -178,13 +178,13 @@ const POOLS = {
   qz: { n: 'Quizy finałowe 2014–2025', d: '900 pytań ustnych z III części etapu centralnego', lvl: 'ctr' },
   ctr: { n: 'Zadania etapu centralnego', d: 'cz. I i II stopnia centralnego rozbite na pytania', lvl: 'ctr' },
   aut: { n: 'Pytania autorskie – prognoza 2026/27', d: 'nowe pytania i zadania ułożone według schematów z lat 2013–2025: rocznice, aktualności, „pewniaki”, KPP', lvl: 'okr' },
-  kpp: { n: 'Karta praw podstawowych UE', d: 'program zmienny XIV edycji: 54 artykuły, historia, moc prawna', lvl: 'ctr' },
+  kpp: { n: 'Karta praw podstawowych UE', d: 'program zmienny XIV edycji: 54 artykuły (cytaty, tematy, tytuły), preambuła, moc prawna, historia', lvl: 'ctr' },
 };
 function buildCards() {
   const C = [];
   for (const m of D.mc) C.push({ ...m, k: 'mc', ans: m.k, pool: m.st === 'szk' ? 'szk' : m.st === 'okr1' ? 'okr1' : m.st === 'aut' ? 'aut' : (m.t === 'KPP' ? 'kpp' : 'new'), lvl: m.st === 'szk' ? 'szk' : m.st === 'okr1' ? 'okr' : (m.lvl || 'szk') });
   for (const o of D.op) C.push({ ...o, k: 'op', pool: o.st === 'okr2' ? 'okr2' : o.st === 'aut' ? 'aut' : 'ctr', lvl: o.st === 'okr2' ? 'okr' : o.st === 'aut' ? (o.lvl || 'okr') : 'ctr', src: sheetLabel(o.sid) + ' · zad. ' + o.no + ' – ' + o.tt, mapimg: o.ty === 'mapa' && o.st === 'aut' ? 1 : 0 });
-  for (const q of D.qz) C.push({ id: q.id, k: 'qz', pool: 'qz', lvl: 'ctr', t: q.t, q: q.q, a: q.a, u: q.u, cat: q.cat, src: `Quiz finałowy ${q.ed} OWPC (${q.yr}), kat. ${q.cn}: ${q.cat}` });
+  for (const q of D.qz) C.push({ id: q.id, k: 'qz', pool: 'qz', lvl: 'ctr', t: q.t, q: q.q, a: q.a, u: q.u, cat: q.cat, ed: q.ed, src: `Quiz finałowy ${q.ed} OWPC (${q.yr}), kat. ${q.cn}: ${q.cat}` });
   for (const b of D.basic) C.push({ id: b.id, k: 'bc', pool: b.lvl === 'ctr' ? 'kpp' : 'bc', lvl: b.lvl, t: b.t, q: b.f, a: b.b, e: b.x, img: b.img, l: b.l, tg: b.tg || [] });
   if (D.kpp) {
     for (const a of D.kpp.arts) {
@@ -192,6 +192,7 @@ function buildCards() {
       C.push({ id: 'K-T' + a.n, k: 'bc', pool: 'kpp', lvl: 'ctr', t: 'KPP', q: `KPP UE: w którym artykule i tytule jest „${a.title}”?`, a: `art. ${a.n}, tytuł ${a.tyt} – ${a.tytn}`, e: a.key });
     }
     D.kpp.facts.forEach((f, i) => C.push({ id: 'K-F' + (i + 1), k: 'bc', pool: 'kpp', lvl: 'ctr', t: 'KPP', q: f.q, a: f.a, e: '' }));
+    if (D.kpp_drill) D.kpp_drill.forEach(x => C.push({ id: x.id, k: 'bc', pool: 'kpp', lvl: 'ctr', t: 'KPP', q: x.q, a: x.a, e: x.e, tg: ['kpp', x.g] }));
   }
   if (D.mapa) {
     for (const s of D.mapa.states) {
@@ -211,7 +212,7 @@ function buildCards() {
   CARDS = C; CI = {}; for (const c of C) CI[c.id] = c; SHEETS = null; TASKX = null;
 }
 function accLine(s) { return `NATO: ${s.nato || 'nie'} · Wspólnoty/UE: ${s.ue || (s.cand ? 'kandydat' : 'nie')} · Rada Europy: ${s.re || 'nie'}${s.note ? ' · ' + s.note : ''}`; }
-function sheetLabel(sid) { const [y, p, q] = sid.split('_'); if (p === 'aut') return 'Zadanie autorskie – prognoza XIV OWPC (2026/27), wzór: ' + ({ okr: 'okręgowy cz. II', okr3: 'okręgowy cz. II (zestaw 2)', map: 'okręgowy cz. II – część z mapą', src: 'okręgowy cz. II – teksty źródłowe', ctr: 'centralny cz. I', kpp: 'centralny cz. II (KPP UE)' }[q] || ''); const ed = { 2013: 'I', 2014: 'II', 2015: 'III', 2016: 'IV', 2017: 'V', 2018: 'VI', 2019: 'VII', 2020: 'VIII', 2021: 'IX', 2022: 'X', 2023: 'XI', 2024: 'XII', 2025: 'XIII' }[y]; return `${{ okr2: 'Okręgowy cz. II', ctr1: 'Centralny cz. I', ctr2: 'Centralny cz. II' }[p]} ${ed} OWPC (${y}/${String(+y.slice(2) + 1).padStart(2, '0')})`; }
+function sheetLabel(sid) { const [y, p, q] = sid.split('_'); if (p === 'aut') return 'Zadanie autorskie – prognoza XIV OWPC (2026/27), wzór: ' + ({ okr: 'okręgowy cz. II', okr3: 'okręgowy cz. II (zestaw 2)', map: 'okręgowy cz. II – część z mapą', src: 'okręgowy cz. II – teksty źródłowe', ctr: 'centralny cz. I', kpp: 'centralny cz. II (KPP UE)', kpp2: 'centralny cz. II (KPP UE) – zestaw A', kpp3: 'centralny cz. II (KPP UE) – zestaw B', kpp4: 'centralny cz. II (KPP UE) – zestaw C', kpp5: 'centralny cz. II (KPP UE) – zestaw D', kpp6: 'centralny cz. II (KPP UE) – zestaw E', kpp7: 'centralny cz. II (KPP UE) – zestaw F' }[q] || ''); const ed = { 2013: 'I', 2014: 'II', 2015: 'III', 2016: 'IV', 2017: 'V', 2018: 'VI', 2019: 'VII', 2020: 'VIII', 2021: 'IX', 2022: 'X', 2023: 'XI', 2024: 'XII', 2025: 'XIII' }[y]; return `${{ okr2: 'Okręgowy cz. II', ctr1: 'Centralny cz. I', ctr2: 'Centralny cz. II' }[p]} ${ed} OWPC (${y}/${String(+y.slice(2) + 1).padStart(2, '0')})`; }
 const lvlRank = { szk: 0, okr: 1, ctr: 2 };
 
 /* ---------- nawigacja ---------- */
@@ -219,7 +220,6 @@ const NAV = [
   ['', 'Start', '<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/>'],
   ['analiza', 'Analiza', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
   ['lekcje', 'Lekcje', '<path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/>'],
-  ['schematy', 'Schematy', '<path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="16" r="3"/>'],
   ['fiszki', 'Fiszki', '<rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 2h12a2 2 0 0 1 2 2v12"/>'],
   ['testy', 'Testy', '<path d="M9 11l2 2 4-4M5 3h14v18H5z"/>'],
   ['mapa', 'Mapa', '<path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3zM9 3v15M15 6v15"/>'],
@@ -228,7 +228,7 @@ const NAV = [
 const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 function navHTML() {
   const cur = (location.hash.replace(/^#\/?/, '').split(/[-/]/)[0] || ''); 
-  const map = { lekcja: 'lekcje', sesja: 'fiszki', test: 'testy', trening: 'testy', wynik: 'testy', arkusz: 'testy', arkusze: 'testy', quiz: 'testy' };
+  const map = { schematy: 'analiza', lekcja: 'lekcje', sesja: 'fiszki', test: 'testy', trening: 'testy', wynik: 'testy', arkusz: 'testy', arkusze: 'testy', quiz: 'testy' };
   const act = map[cur] ?? cur;
   $('#tabs').innerHTML = NAV.map(([h, n]) => `<a href="#${h}" class="${act === h ? 'on' : ''}">${n}</a>`).join('');
   const nv = k => NAV.find(n => n[0] === k); const bot = [nv(''), nv('lekcje'), nv('fiszki'), nv('testy'), ['wiecej', 'Więcej', '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>']];
@@ -387,6 +387,7 @@ function bars(rows, max, cls = 'c1', unit = '') {
   return rows.map(([lbl, v, v2]) => `<div class="hb"><span class="lbl" title="${esc(lbl)}">${esc(lbl)}</span><span class="t"><i class="${cls}" style="width:${pct(v, max)}%"></i>${v2 != null ? `<i class="c2" style="width:${pct(v2, max)}%"></i>` : ''}</span><span class="num mono small">${fmtPts(v)}${v2 != null ? '/' + fmtPts(v2) : ''}${unit}</span></div>`).join('');
 }
 const tname = c => (TOP[c] || {}).n || c;
+const anaTabs = cur => `<div class="seg noprint" style="margin:0 0 14px"><a class="btn sm ${cur === 'a' ? 'pri' : ''}" href="#analiza">Analiza etapów</a><a class="btn sm ${cur === 's' ? 'pri' : ''}" href="#schematy">Schematy pytań i Twoje wyniki</a></div>`;
 function vAnaliza(app) {
   const A = D.analysis;
   const mcRows = st => Object.entries(A['mc_' + st]).sort((a, b) => b[1] - a[1]).map(([k, v]) => [tname(k), v]);
@@ -397,7 +398,7 @@ function vAnaliza(app) {
   const totOp = A.op_tot.okr2 || 1;
   const kl = A.k_len, kn = Object.values(kl).reduce((a, b) => a + b, 0);
   const my = topicMastery();
-  app.innerHTML = `
+  app.innerHTML = anaTabs('a') + `
   <div class="eyebrow">Mapa olimpiady</div><h1>Co się punktuje na którym etapie</h1>
   <p class="lead">Policzone na wszystkich arkuszach 2013/14–2025/26: ${A.mc_szk_n + A.mc_okr1_n} pytań testowych, ${D.op.length} pytań z zadań otwartych cz. II i ${D.qz.length} pytań quizowych.</p>
   <div class="grid g3">
@@ -694,7 +695,9 @@ function mcOk(c, sel) { const u = srt(Array.isArray(sel) ? sel.join('') : sel); 
 const altNote = c => c.ka && c.ka.length ? `<div class="small kalt">Klucz organizatora zalicza też: <b>${c.ka.map(v => v.split('').join(', ')).join(' albo ')}</b></div>` : '';
 function isAcc(id, u) { const a = S.acc[id]; return !!(a && u && a.includes(nrm(u))); }
 function setAcc(id, u, on) { if (!u || !u.trim()) return; const x = nrm(u); const a = new Set(S.acc[id] || []); if (on) a.add(x); else a.delete(x); if (a.size) S.acc[id] = [...a]; else delete S.acc[id]; persist(); touch('meta'); }
-function scoreOpen(id, u, ans) { return u ? (isAcc(id, u) ? 1 : matchScore(u, ans)) : 0; }
+const TFW = { tak: 't', nie: 'n', prawda: 'p', falsz: 'f' };
+function tfScore(u, ans) { const A = nrm(ans), U = nrm(u); if (!(A in TFW)) return null; if (U === A || U === TFW[A]) return 1; return 0; }
+function scoreOpen(id, u, ans) { if (!u) return 0; if (isAcc(id, u)) return 1; const t = tfScore(u, ans); return t !== null ? t : matchScore(u, ans); }
 
 // Przeliczenie zapisanych wyników: warianty klucza (MC), uznane odpowiedzi, bez połówek
 function migSettings() { const st = S.settings; if (!st._srs2) { if (st.newPerDay === 40 || !st.newPerDay) st.newPerDay = 'auto'; st.ret = st.ret || .9; st._srs2 = 1; persist(); } if (!st._srs3) { st.maxIvl = st.maxIvl || 'auto'; st._srs3 = 1; const k = capExisting(); persist(); if (k) { touch('meta'); for (let i = 0; i < NSH; i++) touch('c' + i); } } }
@@ -976,7 +979,7 @@ async function claudeGrade(t) {
 const RUNK = 'owpc-run2';
 const ROM = n => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'][n] || String(n);
 const PARTN = { szk: 'Etap szkolny', okr1: 'Okręgowy – cz. I (test)', okr2: 'Okręgowy – cz. II (zadania otwarte)', ctr1: 'Centralny – cz. I', ctr2: 'Centralny – cz. II (program zmienny)', aut: 'Arkusze autorskie – prognoza 2026/27' };
-const AUTN = { okr: 'Okręgowy cz. II – zestaw 1', okr3: 'Okręgowy cz. II – zestaw 2', map: 'Okręgowy cz. II – mapa', src: 'Okręgowy cz. II – teksty źródłowe', ctr: 'Centralny cz. I', kpp: 'Centralny cz. II – Karta praw podstawowych UE' };
+const AUTN = { okr: 'Okręgowy cz. II – zestaw 1', okr3: 'Okręgowy cz. II – zestaw 2', map: 'Okręgowy cz. II – mapa', src: 'Okręgowy cz. II – teksty źródłowe', ctr: 'Centralny cz. I', kpp: 'Centralny cz. II – Karta praw podstawowych UE (prognoza)', kpp2: 'Centralny cz. II – KPP UE, zestaw A (wzór KNZ 2023/24)', kpp3: 'Centralny cz. II – KPP UE, zestaw B (wzór PDPC 2024/25)', kpp4: 'Centralny cz. II – KPP UE, zestaw C (wzór EKPC 2025/26)', kpp5: 'Centralny cz. II – KPP UE, zestaw D (mieszany)', kpp6: 'Centralny cz. II – KPP UE, zestaw E (mieszany)', kpp7: 'Centralny cz. II – KPP UE, zestaw F (luki, odpowiedniki EKPC)' };
 const THR = { szk: [.5, 'awans do okręgowego: min. 20 z 40 pkt'], okr1: [.4, 'próg wejścia do cz. II: 16 z 40 pkt (w praktyce trzeba dużo więcej – przechodzi 12 najlepszych w okręgu)'], okr2: [.5, 'połowa punktów cz. II (awans na centralny wymaga min. 40/80 łącznie)'], ctr1: [.4, 'tytuł finalisty: min. 40% punktów'], ctr2: [.5, 'połowa punktów cz. II'] };
 let SHEETS = null;
 function allSheets() {
@@ -1394,16 +1397,20 @@ function schTest(x, tr) {
   const tasks = ids.map((id, i) => { const c = CI[id], F = fieldsOf(c); return { no: String(i + 1), title: '', pts: c.k === 'mc' ? 1 : Math.max(1, F.length), ids: [id] }; });
   runStart({ kind: 'custom', title: `Schemat: ${x.n}` + (tr ? ' – trening' : ''), tasks, mins: tr ? 0 : Math.round(tasks.reduce((a, t) => a + t.pts, 0) * 1.1), tr });
 }
+function schProg(x) { let seen = 0, mast = 0, rs = 0; for (const id of x.ids) { const st = S.cards[id]; if (!st) continue; seen++; if (mastered(st)) mast++; rs += recall(migrate(st)); } return { n: x.ids.length, seen, mast, r: seen ? rs / seen : 0 }; }
+const schProgHTML = x => { const p = schProg(x); return p.seen ? `<span class="small">Twoje wyniki: <b>${p.mast}</b> opanowanych · ${p.seen} z ${p.n} przerobionych · pamięć ~${Math.round(p.r * 100)}%</span>` : `<span class="small muted">Jeszcze nie ćwiczony</span>`; };
 function vSchematy(app, a, b) {
   if (!D.schemy) { app.innerHTML = '<div class="empty">Brak danych.</div>'; return; }
   if (a) return vSchemat(app, b ? a + '-' + b : a);
   const SC = D.schemy.sch, tot = SC.reduce((s, x) => s + x.ids.length, 0), rep = SC.reduce((s, x) => s + x.rows.filter(r => r[1] > 1).reduce((t, r) => t + r[1], 0), 0);
   const top = SC.filter(x => x.id !== 'akt').slice().sort((p, q) => (q.yrs * 3 + q.rep + q.ids.length / 20) - (p.yrs * 3 + p.rep + p.ids.length / 20)).slice(0, 10);
-  const card = x => { const r = x.rows.filter(r => r[1] > 1).slice(0, 3); return `<a class="schc" href="#schematy-${x.id}"><b>${esc(x.n)}</b><span class="small muted">${esc(x.how)}</span><span class="schs">${schStages(x)}</span><span class="small"><b>${x.ids.length}</b> pytań w ${x.yrs} z 13 lat · <b>${x.rep}</b> powtórzonych${(x.aut || []).length ? ` · ${x.aut.length} autorskich` : ''}</span>${r.length ? `<span class="schr">${r.map(z => `<span>×${z[1]} ${rowQ(CI[z[0]]).replace(/<[^>]+>/g, '').slice(0, 90)} → <b>${rowA(CI[z[0]]).replace(/<[^>]+>/g, '').slice(0, 50)}</b></span>`).join('')}</span>` : ''}</a>`; };
-  app.innerHTML = `<div class="eyebrow">Analiza arkuszy 2013–2025</div><h1>Schematy pytań</h1>
+  const card = x => { const r = x.rows.filter(r => r[1] > 1).slice(0, 3); return `<a class="schc" href="#schematy-${x.id}"><b>${esc(x.n)}</b><span class="small muted">${esc(x.how)}</span><span class="schs">${schStages(x)}</span><span class="small"><b>${x.ids.length}</b> pytań w ${x.yrs} z 13 lat · <b>${x.rep}</b> powtórzonych${(x.aut || []).length ? ` · ${x.aut.length} autorskich` : ''}</span>${r.length ? `<span class="schr">${r.map(z => `<span>×${z[1]} ${rowQ(CI[z[0]]).replace(/<[^>]+>/g, '').slice(0, 90)} → <b>${rowA(CI[z[0]]).replace(/<[^>]+>/g, '').slice(0, 50)}</b></span>`).join('')}</span>` : ''}${schProgHTML(x)}</a>`; };
+  const weak = SC.map(x => [x, schProg(x)]).filter(([x, p]) => p.seen >= 5).sort((a, b) => a[1].r - b[1].r).slice(0, 6).map(z => z[0]);
+  app.innerHTML = anaTabs('s') + `<div class="eyebrow">Analiza arkuszy 2013–2025</div><h1>Schematy pytań</h1>
   <p class="lead">Wszystkie ${tot} pytania z 13 lat – testy szkolne i okręgowe, zadania otwarte okręgowe i centralne, quizy finałowe – rozpisane na ${SC.length} powtarzających się schematów. Przy każdym: jak pytają, na jakim etapie, ściąga ze wszystkimi pytaniami i kluczem (najpierw te, które padły kilka razy) i test tylko z tego schematu.</p>
   <div class="grid g3"><div class="card kpi"><div class="n">${SC.length}</div><div class="l">schematów w ${D.schemy.grp.length} działach</div></div><div class="card kpi"><div class="n">${rep}</div><div class="l">pytań, które padły więcej niż raz (${pct(rep, tot)}%)</div></div><div class="card kpi"><div class="n">${top.length}</div><div class="l">schematów obecnych prawie co roku – od nich zacznij</div></div></div>
   <div class="row noprint" style="margin:14px 0 0"><button class="btn" id="pdfS">PDF: wszystkie schematy z kluczem</button><span class="small muted">ok. 150 stron A4 · każdy schemat ma też własny PDF</span></div>
+  ${weak.length ? `<h2>Twoje najsłabsze schematy</h2><p class="small muted">Według pamięci kart, które już ćwiczyłeś (co najmniej 5 w schemacie) – tu warto zrobić test ze schematu.</p><div class="schgrid">${weak.map(card).join('')}</div>` : ''}
   <h2>Od tego zacznij: schematy z prawie każdego roku</h2><div class="schgrid">${top.map(card).join('')}</div>
   ${D.schemy.grp.map(([g, n]) => { const L = SC.filter(x => x.g === g); return L.length ? `<h2>${esc(n)}</h2><div class="schgrid">${L.map(card).join('')}</div>` : ''; }).join('')}`;
   $('#pdfS').onclick = () => downloadPdf('schematy', 'Schematy pytań');
@@ -1415,7 +1422,7 @@ function vSchemat(app, id) {
   const rowHTML = r => { const c = CI[r[0]]; return c ? `<tr><td class="mono small ${r[1] > 1 ? 'rep' : ''}">${r[1] > 1 ? '×' + r[1] : ''}</td><td>${rowQ(c)}</td><td><b>${rowA(c)}</b></td><td class="yrs">${schWhere(r[2])}</td></tr>` : ''; };
   app.innerHTML = `<div class="small"><a href="#schematy">← Schematy pytań</a></div><div class="eyebrow" style="margin-top:12px">${esc(g)}</div><h1>${esc(x.n)}</h1>
   <p class="lead">${esc(x.how)}</p>
-  <div class="card"><div class="schs">${schStages(x)}</div><p class="small" style="margin:8px 0 0"><b>${x.ids.length}</b> pytań w ${x.yrs} z 13 lat · <b>${x.rep}</b> pytań padło więcej niż raz · ok. ${fmtPts(x.pts)} pkt w arkuszach zadań otwartych${(x.aut || []).length ? ` · ${x.aut.length} pytań autorskich (prognoza) w teście` : ''}</p>
+  <div class="card"><div class="schs">${schStages(x)}</div><p style="margin:8px 0 0">${schProgHTML(x)}</p><p class="small" style="margin:8px 0 0"><b>${x.ids.length}</b> pytań w ${x.yrs} z 13 lat · <b>${x.rep}</b> pytań padło więcej niż raz · ok. ${fmtPts(x.pts)} pkt w arkuszach zadań otwartych${(x.aut || []).length ? ` · ${x.aut.length} pytań autorskich (prognoza) w teście` : ''}</p>
   <div class="row" style="margin-top:12px"><button class="btn pri" id="st">Test z tego schematu (20 pytań)</button><button class="btn" id="tr">Trening</button><a class="btn" href="#sesja-x-${x.id}">Fiszki</a><button class="btn" id="pr">Ściąga PDF</button></div></div>
   <h2>Ściąga: wszystkie pytania tego schematu z kluczem</h2>
   <p class="small muted">Najpierw pytania, które padły kilka razy (×N). Rok = rok szkolny edycji (2015 = 2015/16). Odpowiedzi według klucza organizatora z poprawkami kursu; pytania o „obecny” stan pokazują stan z dnia testu.</p>
@@ -1428,26 +1435,32 @@ function vSchemat(app, id) {
 }
 
 /* ---------- QUIZ FINAŁOWY ---------- */
-function vQuiz(app) {
+const QZ_ED = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'X', 'XI', 'XII'];
+function vQuiz(app, a, b) {
+  const key = (a || '') + (b || '');
+  if (QZ && QZ.key !== key && QZ.i === 0) QZ = null;
   if (!QZ) {
-    const byCat = {}; for (const c of CARDS.filter(c => c.k === 'qz')) { const k = c.t; (byCat[k] || (byCat[k] = [])).push(c); }
-    const cats = pick(Object.keys(byCat), 10); const items = cats.map(k => pick(byCat[k], 1)[0]);
-    while (items.length < 10) items.push(pick(CARDS.filter(c => c.k === 'qz'), 1)[0]);
-    QZ = { items, i: 0, score: 0, phase: 'ready', res: [] };
+    const ed = QZ_ED.includes(a) ? a : '';
+    const all = CARDS.filter(c => c.k === 'qz' && (!ed || c.ed === ed));
+    let items;
+    if (ed && b === 'all') items = pick(all, all.length);
+    else if (ed) { const byCat = {}; for (const c of all) (byCat[c.cat] || (byCat[c.cat] = [])).push(c); items = Object.values(byCat).map(L => pick(L, 1)[0]); }
+    else { const byCat = {}; for (const c of all) { const k = c.t; (byCat[k] || (byCat[k] = [])).push(c); } const cats = pick(Object.keys(byCat), 10); items = cats.map(k => pick(byCat[k], 1)[0]); while (items.length < 10) items.push(pick(all, 1)[0]); }
+    QZ = { items, i: 0, score: 0, phase: 'ready', res: [], ed, key };
   }
   const q = QZ;
   if (q.i >= q.items.length) {
-    const t = { id: 'q' + Date.now().toString(36), kind: 'quiz', title: 'Quiz finałowy', date: now(), dur: 0, max: 10, res: q.res, score: q.score, saved: true };
+    const t = { id: 'q' + Date.now().toString(36), kind: 'quiz', title: 'Quiz finałowy' + (q.ed ? ` ${q.ed} OWPC` + (q.items.length > 10 ? ' – wszystkie pytania' : '') : ''), date: now(), dur: 0, max: q.items.length, res: q.res, score: q.score, saved: true };
     S.tests.push(t); save();
-    app.innerHTML = `<div class="sess"><div class="eyebrow">Quiz finałowy</div><h1>${q.score} / 10 pkt</h1><p class="lead">${q.score >= 8 ? 'Poziom podium.' : q.score >= 6 ? 'Dobrze – w finale liczy się każdy punkt, bo quiz rozstrzyga remisy.' : 'Trenuj szybkie odpowiedzi: 15 sekund to mało na zastanawianie się.'}</p><div class="card">${q.res.map(r => { const c = CI[r.id]; return `<div class="tq"><div class="h"><span>${esc(c.cat)}</span><span class="verdict ${r.pts ? 'ok' : 'bad'}">${r.pts} pkt</span></div><div>${esc(c.q)}</div><div class="ans">${esc(c.a)}</div></div>`; }).join('')}</div><div class="row"><button class="btn pri" id="again">Jeszcze raz</button>${q.res.some(r => !r.pts) ? '<button class="btn" id="qsrs">Błędne do powtórek</button>' : ''}<a class="btn" href="#testy">Testy</a></div></div>`;
+    app.innerHTML = `<div class="sess"><div class="eyebrow">Quiz finałowy</div><h1>${q.score} / ${q.items.length} pkt</h1><p class="lead">${q.score >= 0.8 * q.items.length ? 'Poziom podium.' : q.score >= 0.6 * q.items.length ? 'Dobrze – w finale liczy się każdy punkt, bo quiz rozstrzyga remisy.' : 'Trenuj szybkie odpowiedzi: 15 sekund to mało na zastanawianie się.'}</p><div class="card">${q.res.map(r => { const c = CI[r.id]; return `<div class="tq"><div class="h"><span>${esc(c.cat)}</span><span class="verdict ${r.pts ? 'ok' : 'bad'}">${r.pts} pkt</span></div><div>${esc(c.q)}</div><div class="ans">${esc(c.a)}</div></div>`; }).join('')}</div><div class="row"><button class="btn pri" id="again">Jeszcze raz</button>${q.res.some(r => !r.pts) ? '<button class="btn" id="qsrs">Błędne do powtórek</button>' : ''}<a class="btn" href="#testy">Testy</a></div></div>`;
     $('#again').onclick = () => { QZ = null; vQuiz(app); };
     const qs = $('#qsrs'); if (qs) qs.onclick = () => { let n = 0; for (const r of q.res) if (!r.pts) { S.cards[r.id] = schedule(S.cards[r.id], 'bad', now(), CI[r.id]); touch('c' + shard(r.id)); n++; } persist(); qs.disabled = true; toast(`${n} ${plural(n, 'pytanie trafiło', 'pytania trafiły', 'pytań trafiło')} do powtórek`); };
     return;
   }
   const c = q.items[q.i];
-  app.innerHTML = `<div class="sess"><div class="sbar"><span class="mono small">Pytanie ${q.i + 1}/10</span><span class="sp"></span><span class="mono">${q.score} pkt</span></div>
+  app.innerHTML = `<div class="sess"><div class="sbar"><span class="mono small">${q.ed ? `Quiz ${q.ed} OWPC · ` : ''}Pytanie ${q.i + 1}/${q.items.length}</span><span class="sp"></span><span class="mono">${q.score} pkt</span></div>
    <div class="card"><div class="eyebrow">Kategoria: ${esc(c.cat)}</div>
-   ${q.phase === 'ready' ? `<p class="lead">Moderator czyta pytanie – masz 15 sekund, żeby zacząć odpowiadać. Odpowiedz na głos albo wpisz pierwsze słowa.</p><button class="btn pri big" id="st">Pokaż pytanie</button>` :
+   ${q.phase === 'ready' ? `<p class="lead">Moderator czyta pytanie – masz 15 sekund, żeby zacząć odpowiadać. Odpowiedz na głos albo wpisz pierwsze słowa.</p><button class="btn pri big" id="st">Pokaż pytanie</button>${q.i === 0 ? `<div class="small" style="margin-top:14px">Quiz z jednego roku (po 1 pytaniu z każdej kategorii albo wszystkie 100): <a href="#quiz">losowy</a>${QZ_ED.map(e => ` · <a href="#quiz-${e}">${e}</a> <a class="muted" href="#quiz-${e}-all">(100)</a>`).join('')}</div>` : ''}` :
     `<div class="qz-q">${esc(c.q)}</div>${q.phase === 'run' ? `<div class="qz-time"><i id="qt" style="width:100%"></i></div><input type="text" id="qa" placeholder="Twoja odpowiedź" autocomplete="off" style="margin-top:12px"><div class="row" style="margin-top:10px"><button class="btn pri" id="sh">Pokaż odpowiedź</button></div>` :
     `<div class="small">Twoja odpowiedź: <b>${esc(q.typed || '—')}</b></div><div class="ans">${esc(c.a)}</div><p class="small muted">${esc(c.src)}</p><div class="grade" style="grid-template-columns:1fr 1fr"><button class="g1" data-p="0">0 pkt</button><button class="g3" data-p="1">1 pkt</button></div>`}`}
    </div></div>`;
@@ -1644,7 +1657,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261213b')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261213d')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
