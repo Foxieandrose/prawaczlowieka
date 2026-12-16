@@ -141,15 +141,21 @@ html[data-skin="onz"] .chip.on{background:var(--z-band);border-color:var(--z-ban
 html .opt.opt.right{background:var(--okbg);border:2px solid var(--ok);box-shadow:inset 7px 0 0 var(--ok);opacity:1}
 html .opt.opt.right .l{background:var(--ok);border-color:var(--ok);color:var(--card);font-size:15px}
 html .opt.opt.right .ot{font-weight:700;color:var(--fg)}
-html .opt.opt.miss{background:color-mix(in srgb,var(--okbg) 60%,transparent);border:2px dashed var(--ok);box-shadow:inset 7px 0 0 var(--ok);opacity:1}
-html .opt.opt.miss .l{background:transparent;border:2px solid var(--ok);color:var(--ok)}
-html .opt.opt.miss .ot{font-weight:700}
 html .opt.opt.wrong{background:var(--badbg);border:2px solid var(--bad);box-shadow:inset 7px 0 0 var(--bad);opacity:1}
 html .opt.opt.wrong .l{background:var(--bad);border-color:var(--bad);color:var(--card);font-size:15px}
 html .opt.opt.wrong .ot{text-decoration:line-through;text-decoration-color:var(--bad);text-decoration-thickness:2px}
 html .opt.opt.dim{opacity:.5}
 html .opt.opt .otag{align-self:center;border-radius:999px;padding:3px 11px;font:700 12px/1.4 var(--sans);white-space:nowrap}
 html .opt.opt.right .otag{background:var(--ok);color:var(--card)}
-html .opt.opt.miss .otag{border:1.5px solid var(--ok);color:var(--ok);background:transparent}
 html .opt.opt.wrong .otag{background:var(--bad);color:var(--card)}
 @media (max-width:560px){html .opt.opt .otag{white-space:normal;text-align:center;max-width:42%}}
+
+/* poprawna, ale pominięta – kolor ostrzegawczy (bursztyn), bo to błąd */
+:root{--warn:#B45309;--warnbg:#FDEBC8;--onwarn:#FFFFFF}
+@media (prefers-color-scheme:dark){:root:not([data-owpc="light"]){--warn:#F5B544;--warnbg:#3D2B0C;--onwarn:#1C1404}}
+:root[data-owpc="dark"]{--warn:#F5B544;--warnbg:#3D2B0C;--onwarn:#1C1404}
+:root[data-owpc="light"]{--warn:#B45309;--warnbg:#FDEBC8;--onwarn:#FFFFFF}
+html .opt.opt.miss{background:var(--warnbg);border:3px solid var(--warn);box-shadow:inset 9px 0 0 var(--warn),0 0 0 3px color-mix(in srgb,var(--warn) 28%,transparent);opacity:1}
+html .opt.opt.miss .l{background:var(--warn);border-color:var(--warn);color:var(--onwarn);font-size:15px}
+html .opt.opt.miss .ot{font-weight:800;color:var(--fg)}
+html .opt.opt.miss .otag{background:var(--warn);color:var(--onwarn);border:0}
