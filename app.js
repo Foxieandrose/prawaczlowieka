@@ -23,7 +23,7 @@ function exHTML(c) {
     let y = x.trim().replace(/[;,]\s*$/, '');
     y = y.replace(/((?:,|\si|\soraz|\sa|\slub|\salbo)\s+)([a-d]) – /g, (w, pre, l) => LET.indexOf(l) < nO ? pre + '\u0001' + l + '\u0002' : w);
     if (!/[.!?…)]$/.test(y)) y += '.';
-    return esc(y).replace(/\u0001([a-d])\u0002/g, '<b class="exi">$1</b> ');
+    return esc(y).replace(/\u0001([a-d])\u0002/g, '<b class="exi">$1</b> ').replace(/^(Stan na [^:]{3,20}:)/, '<b>$1</b>');
   };
   let h = '';
   for (const ln of t.split('\n').map(x => x.trim()).filter(Boolean)) {
@@ -1682,7 +1682,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261216b')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261216c')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
