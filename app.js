@@ -912,7 +912,7 @@ function optRev(c, j, chosen, tag = 'button') {
   const L = LET[j], ok = c.ans.includes(L);
   const cls = chosen === null ? (ok ? 'right' : '') : ok ? (chosen ? 'right' : 'miss') : (chosen ? 'wrong' : 'dim');
   const mark = chosen === null ? (ok ? '✔' : L) : ok ? '✔' : chosen ? '✘' : L;
-  const tagTxt = chosen === null ? '' : ok && !chosen ? '<em class="otag">pominięta</em>' : !ok && chosen ? '<em class="otag">błędnie zaznaczona</em>' : ok ? '<em class="otag">zaznaczona</em>' : '';
+  const tagTxt = chosen === null ? (ok ? '<em class="otag">poprawna</em>' : '') : ok && !chosen ? '<em class="otag">poprawna – pominięta</em>' : !ok && chosen ? '<em class="otag">✘ błędna – zaznaczona</em>' : ok ? '<em class="otag">✔ poprawna</em>' : '';
   return `<${tag} class="opt ${cls}" ${tag === 'button' ? 'disabled' : 'style="cursor:default"'}><span class="l">${mark}</span><span class="ot">${c.o[j]}</span>${tagTxt}</${tag}>`;
 }
 function simPairs() {
