@@ -179,3 +179,8 @@ html .exbox .exh+.exp{margin-top:0}
 html .exbox .exl+.exp{margin-top:9px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--fg) 14%,transparent)}
 html .note.exbox.uw,html[data-skin="onz"] .note.exbox.uw{background:var(--warnbg);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);border-left:4px solid var(--warn);border-radius:12px;padding:11px 15px 12px;margin-top:10px}
 html .note.exbox.uw .exh{color:var(--warn)}
+/* obrazy w pytaniach testowych: własne mapki w jednym rozmiarze, loga w jednakowych ramkach (16 XII) */
+html img.optimg.map{max-height:none;width:240px;max-width:100%;height:auto;aspect-ratio:16/10;border-radius:10px;border:1px solid color-mix(in srgb,var(--fg) 18%,transparent);display:block}
+html .qimg img.qmap{width:min(440px,100%);height:auto;border-radius:10px;border:1px solid color-mix(in srgb,var(--fg) 18%,transparent)}
+html img.optimg:not(.map){height:96px;max-height:96px;width:auto;max-width:220px;object-fit:contain;background:#fff;padding:6px;border-radius:10px;border:1px solid color-mix(in srgb,var(--fg) 14%,transparent)}
+html .qimg img:not(.qmap){height:110px;width:auto;max-width:260px;object-fit:contain;background:#fff;padding:6px;border-radius:10px;border:1px solid color-mix(in srgb,var(--fg) 14%,transparent)}

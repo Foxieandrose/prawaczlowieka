@@ -7,4 +7,4 @@ Działa bez logowania; postęp zapisuje się w przeglądarce (kopię można pobr
 
 Organizator olimpiady i autor arkuszy archiwalnych: COPTIOSH – https://coptiosh.eu/owopc. Arkusze są podlinkowane do strony organizatora.
 
-Wersja: e1216e
+Wersja: e1216f
