@@ -184,3 +184,6 @@ html img.optimg.map{max-height:none;width:240px;max-width:100%;height:auto;aspec
 html .qimg img.qmap{width:min(440px,100%);height:auto;border-radius:10px;border:1px solid color-mix(in srgb,var(--fg) 18%,transparent)}
 html img.optimg:not(.map){height:96px;max-height:96px;width:auto;max-width:220px;object-fit:contain;background:#fff;padding:6px;border-radius:10px;border:1px solid color-mix(in srgb,var(--fg) 14%,transparent)}
 html .qimg img:not(.qmap){height:110px;width:auto;max-width:260px;object-fit:contain;background:#fff;padding:6px;border-radius:10px;border:1px solid color-mix(in srgb,var(--fg) 14%,transparent)}
+/* ręczna zmiana oceny (klik w ✓ / ✗) */
+html button.fst.fbtn{border:0;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1.5px currentColor;transition:transform .12s}
+html button.fst.fbtn:hover,html button.fst.fbtn:focus-visible{transform:scale(1.12);outline:2px solid var(--un);outline-offset:2px}

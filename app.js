@@ -49,7 +49,7 @@ window.addEventListener('unhandledrejection', e => { const m = e && e.reason && 
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2400); }
 
 /* ---------- stan i zapis ---------- */
-function blank() { return { cards: {}, tests: [], lessons: {}, sheets: {}, settings: { newPerDay: 'auto', ret: .9, maxIvl: 'auto', target: 'okr', _srs2: 1, _srs3: 1 }, day: { date: 0, newDone: 0 }, acc: {}, mapst: {}, upd: 0 }; }
+function blank() { return { cards: {}, tests: [], lessons: {}, sheets: {}, settings: { newPerDay: 'auto', ret: .9, maxIvl: 'auto', target: 'okr', _srs2: 1, _srs3: 1 }, day: { date: 0, newDone: 0 }, acc: {}, rej: {}, mapst: {}, upd: 0 }; }
 function load() { try { const s = JSON.parse(localStorage.getItem(LS)); if (s && s.cards) return Object.assign(blank(), s); } catch (e) {} return blank(); }
 let S = load();
 function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
@@ -66,7 +66,7 @@ async function flush() {
   const names = [...SY.dirty]; SY.dirty.clear();
   try {
     for (const n of names) {
-      if (n === 'meta') { const u = Date.now(); S.upd = u; persist(); await docRef('meta').set({ tests: S.tests.slice(-120), lessons: S.lessons, sheets: S.sheets, settings: S.settings, day: S.day, acc: S.acc, mapst: S.mapst, upd: u }); }
+      if (n === 'meta') { const u = Date.now(); S.upd = u; persist(); await docRef('meta').set({ tests: S.tests.slice(-120), lessons: S.lessons, sheets: S.sheets, settings: S.settings, day: S.day, acc: S.acc, rej: S.rej || {}, mapst: S.mapst, upd: u }); }
       else { const i = +n.slice(1); const m = {}; for (const [id, v] of Object.entries(S.cards)) if (shard(id) === i) m[id] = v; await docRef(n).set({ m }); }
     }
     setSync(true);
@@ -101,6 +101,7 @@ async function syncInit() {
       S.tests.sort((a, b) => a.date - b.date);
       if (ch && CARDS.length) rescoreTests(true);
       for (const [k, v] of Object.entries(m.lessons || {})) if (!S.lessons[k]) { S.lessons[k] = v; ch = true; }
+      S.rej = S.rej || {}; for (const [k, v] of Object.entries(m.rej || {})) { const cur = new Set(S.rej[k] || []); const n0 = cur.size; (v || []).forEach(x => cur.add(x)); if (cur.size !== n0) { S.rej[k] = [...cur]; ch = true; } }
       for (const [k, v] of Object.entries(m.acc || {})) { const cur = new Set(S.acc[k] || []); const n0 = cur.size; (v || []).forEach(x => cur.add(x)); if (cur.size !== n0) { S.acc[k] = [...cur]; ch = true; } }
       for (const [k, v] of Object.entries(m.mapst || {})) if (!S.mapst[k] || (v.t || 0) > (S.mapst[k].t || 0)) { S.mapst[k] = v; ch = true; }
       for (const [k, v] of Object.entries(m.sheets || {})) if (!S.sheets[k] || (v.date || 0) > (S.sheets[k].date || 0)) { S.sheets[k] = v; ch = true; }
@@ -719,6 +720,8 @@ function matchScore(user, ans) {
 const srt = x => String(x || '').split('').sort().join('');
 function mcOk(c, sel) { const u = srt(Array.isArray(sel) ? sel.join('') : sel); if (!u) return 0; if (u === srt(c.ans)) return 1; return (c.ka || []).some(v => srt(v) === u) ? 2 : 0; }
 const altNote = c => c.ka && c.ka.length ? `<div class="small kalt">Klucz organizatora zalicza też: <b>${c.ka.map(v => v.split('').join(', ')).join(' albo ')}</b></div>` : '';
+function isRej(id, u) { const a = (S.rej || {})[id]; return !!(a && u && a.includes(nrm(u))); }
+function setRej(id, u, on) { if (!u || !String(u).trim()) return; S.rej = S.rej || {}; const x = nrm(u); const a = new Set(S.rej[id] || []); if (on) a.add(x); else a.delete(x); if (a.size) S.rej[id] = [...a]; else delete S.rej[id]; }
 function isAcc(id, u) { const a = S.acc[id]; return !!(a && u && a.includes(nrm(u))); }
 function setAcc(id, u, on) { if (!u || !u.trim()) return; const x = nrm(u); const a = new Set(S.acc[id] || []); if (on) a.add(x); else a.delete(x); if (a.size) S.acc[id] = [...a]; else delete S.acc[id]; persist(); touch('meta'); }
 const TFW = { tak: 't', nie: 'n', prawda: 'p', falsz: 'f' };
@@ -779,7 +782,7 @@ function vTesty(app, all) {
    <label><span class="small muted">Liczba pytań</span><input type="number" id="cn" value="20" min="5" max="80"></label>
   </div><label class="ck"><input type="checkbox" id="cbad"> tylko pytania, w których się myliłem (w fiszkach lub testach)</label><button class="btn" id="cgo">Generuj</button></div></details>
   <h2>Historia wyników</h2>
-  ${hist.length ? `${kinds.length ? `<div class="card tw"><table class="thist"><thead><tr><th>Rodzaj</th><th>Podejść</th><th>Ostatni</th><th>Średnio</th><th>Najlepszy</th></tr></thead><tbody>${simPairs().length ? (() => { const P = simPairs().map(x => x.sum); return `<tr><td><b>Pełna symulacja okręgowego</b> <span class="small muted">/ 80</span></td><td class="mono">${P.length}</td><td class="mono">${fmtPts(P[P.length - 1])}</td><td class="mono">${fmtPts(Math.round(P.reduce((a, b) => a + b, 0) / P.length * 2) / 2)}</td><td class="mono">${fmtPts(Math.max(...P))}</td></tr>`; })() : ''}${kinds.map(k => { const L = S.tests.filter(x => x.kind === k), l = L[L.length - 1], mx = Math.max(...L.map(x => x.max)), same = L.every(x => x.max === mx), P = L.map(x => x.score), bb = L.reduce((a, x) => (x.score / Math.max(1, x.max) > a.score / Math.max(1, a.max) ? x : a), L[0]), avg = Math.round(P.reduce((a, b) => a + b, 0) / P.length * 2) / 2; return `<tr><td><b>${KIND_N[k]}</b>${same ? ` <span class="small muted">/ ${fmtPts(mx)}</span>` : ''}</td><td class="mono">${L.length}</td><td class="mono">${fmtPts(l.score)}${same ? '' : ' / ' + fmtPts(l.max)} pkt</td><td class="mono">${same ? fmtPts(avg) + ' pkt' : '–'}</td><td class="mono">${fmtPts(bb.score)}${same ? '' : ' / ' + fmtPts(bb.max)} pkt</td></tr>`; }).join('')}</tbody></table></div>` : ''}
+  ${hist.length ? `${kinds.length ? `<div class="card tw"><table class="thist"><thead><tr><th>Rodzaj</th><th>Podejść</th><th>Ostatni</th><th>Średnio</th><th>Najlepszy</th></tr></thead><tbody>${simPairs().length ? (() => { const P = simPairs().map(x => x.sum); return `<tr><td><b>Pełna symulacja okręgowego</b> <span class="small muted">/ 80</span></td><td class="mono">${P.length}</td><td class="mono">${fmtPts(P[P.length - 1])}</td><td class="mono">${fmtPts(Math.round(P.reduce((a, b) => a + b, 0) / P.length))}</td><td class="mono">${fmtPts(Math.max(...P))}</td></tr>`; })() : ''}${kinds.map(k => { const L = S.tests.filter(x => x.kind === k), l = L[L.length - 1], mx = Math.max(...L.map(x => x.max)), same = L.every(x => x.max === mx), P = L.map(x => x.score), bb = L.reduce((a, x) => (x.score / Math.max(1, x.max) > a.score / Math.max(1, a.max) ? x : a), L[0]), avg = Math.round(P.reduce((a, b) => a + b, 0) / P.length); return `<tr><td><b>${KIND_N[k]}</b>${same ? ` <span class="small muted">/ ${fmtPts(mx)}</span>` : ''}</td><td class="mono">${L.length}</td><td class="mono">${fmtPts(l.score)}${same ? '' : ' / ' + fmtPts(l.max)} pkt</td><td class="mono">${same ? fmtPts(avg) + ' pkt' : '–'}</td><td class="mono">${fmtPts(bb.score)}${same ? '' : ' / ' + fmtPts(bb.max)} pkt</td></tr>`; }).join('')}</tbody></table></div>` : ''}
   <div class="card">${(all ? hist : hist.slice(0, 8)).map(t => `<a href="#wynik-${t.id}" style="text-decoration:none;color:inherit">${testRow(t)}</a>`).join('')}${!all && hist.length > 8 ? `<button class="btn sm" id="hall" style="margin-top:10px">Pokaż wszystkie (${hist.length})</button>` : ''}</div>` : '<p class="muted">Jeszcze nie ma wyników.</p>'}`;
   bindSkinAndMode(); bindBanner(app); bindArchive(app);
   $('#archd').addEventListener('toggle', e => { S.settings.tdArch = e.target.open ? 1 : 0; persist(); });
@@ -943,7 +946,7 @@ function optRev(c, j, chosen, tag = 'button') {
 }
 function simPairs() {
   const m = {}; for (const t of S.tests) if (t.sim) (m[t.sim] = m[t.sim] || {})[t.part] = t;
-  return Object.values(m).filter(x => x[1] && x[2]).map(x => { const a = x[1].score, b = x[2].score * 40 / Math.max(1, x[2].max); return { a, b, sum: Math.round((a + b) * 2) / 2, t1: x[1], t2: x[2] }; });
+  return Object.values(m).filter(x => x[1] && x[2]).map(x => { const a = x[1].score, b = Math.round(x[2].score * 40 / Math.max(1, x[2].max)); return { a, b, sum: a + b, t1: x[1], t2: x[2] }; });
 }
 function simHTML(t) {
   if (!t.sim) return '';
@@ -953,7 +956,7 @@ function simHTML(t) {
     return `<div class="callout simbox"><b>Symulacja okręgowego – koniec cz. I: ${fmtPts(t.score)} / 40 pkt.</b> ${ok ? 'Przekraczasz formalny próg 16 pkt. Na etapie do cz. II przechodzi 12 najlepszych w okręgu, więc im więcej, tym pewniej.' : 'Poniżej formalnego progu 16 pkt – na etapie nie przeszedłbyś do cz. II. Możesz ją zrobić treningowo.'} Najpierw przejrzyj błędy poniżej (na etapie między częściami jest przerwa), potem rozwiąż cz. II – 40 minut.<div class="row" style="margin-top:10px"><button class="btn pri" id="sim2">Zacznij cz. II (40 min)</button></div></div>`;
   }
   if (p1 && p2) {
-    const a = p1.score, b = Math.round(p2.score * 40 / Math.max(1, p2.max) * 2) / 2, sum = a + b;
+    const a = p1.score, b = Math.round(p2.score * 40 / Math.max(1, p2.max)), sum = a + b;
     return `<div class="card simbox"><h3>Pełna symulacja okręgowego</h3><div class="grid g3"><div><div class="small muted">cz. I</div><div class="pts">${fmtPts(a)}<span class="small muted"> / 40</span></div></div><div><div class="small muted">cz. II</div><div class="pts">${fmtPts(b)}<span class="small muted"> / 40</span></div></div><div><div class="small muted">razem</div><div class="pts">${fmtPts(sum)}<span class="small muted"> / 80</span></div></div></div>
     <div class="bar" style="margin-top:10px"><i style="width:${pct(sum, 80)}%"></i></div>
     <p class="small" style="margin:10px 0 0">${a >= 16 ? '✓' : '✗'} cz. I: próg wejścia do cz. II – 16 pkt · ${sum >= 40 ? '✓' : '✗'} warunek punktowy awansu na centralny – min. 40 / 80 (o awansie decyduje też limit miejsc w okręgu, więc liczy się każdy punkt ponad próg).</p>
@@ -1044,8 +1047,10 @@ const NUMWORDS = /\b(art|ust|pkt|nr|r|rok|roku|lat|lata|w|wiek|wieku|od|do|ok|ok
 const numLike = k => /\d/.test(k) && !dnorm(k.replace(/\([^)]*\)/g, ' ')).replace(/\d+/g, ' ').replace(/[^a-z]+/g, ' ').replace(NUMWORDS, ' ').trim();
 const isNameLike = k => /^[A-ZŁŚŻŹĆŃÓÉÁÜ][^\s,;:]*(?:\s+(?:de|van|von|der|bin|al|da|di|la|le|del|y|Ra’ad|Ki|[A-ZŁŚŻŹĆŃÓÉÁÜ][^\s,;:]*)){1,4}$/.test(k.replace(/\s*\([^)]*\)/g, '').trim());
 const accKey = (id, fi) => id + '#' + fi;
+const TITLES = new Set(['p', 'po', 'prof', 'dr', 'hab', 'mgr', 'sedzia', 'ks', 'gen', 'pan', 'pani']);
 function txtStat(c, fd, fi, v) {
   const u = nrm(v || ''); if (!u) return 'empty';
+  if (isRej(accKey(c.id, fi), v)) return 'bad';
   if (isAcc(accKey(c.id, fi), v)) return 'ok';
   const ks = (fd.k || []).filter(Boolean); if (!ks.length) return 'bad';
   if (ks.some(k => nrm(k) === u)) return 'ok';
@@ -1059,7 +1064,7 @@ function txtStat(c, fd, fi, v) {
   if (/^tak\b/.test(fk)) return /^tak\b/.test(u) ? 'ok' : 'bad';
   const person = (c.ty === 'osoby' || /^kto\b|osoba|imię|nazwisk|prezes|przewodnicz|rzecznik|sekretarz|komisarz|autor|twórca|papież|prezydent|premier|dyktator/i.test(fd.l || '') || /^Kto\b/.test(c.q || '')) && isNameLike(k0);
   if (person) {
-    const ut = toks(v);
+    const ut = toks(v).filter(w => !TITLES.has(w));
     for (const k of ks) { const kt = toks(k); if (kt.length === ut.length && kt.every(w => ut.includes(w))) return 'ok'; }
     // samo nazwisko albo inna forma – do uznania; dopisek przy poprawnym nazwisku to błąd
     if (ks.some(k => { const kt = toks(k); return ut.length < kt.length && ut.every(w => kt.includes(w)); })) return 'near';
@@ -1078,6 +1083,7 @@ function evalItem(c, v, man) {
     const used = new Set();
     for (const i of setIdx) {
       const val = V[i] || ''; if (!nrm(val)) { setRes[i] = 'empty'; continue; }
+      if (isRej(accKey(c.id, i), val)) { setRes[i] = 'bad'; continue; }
       if (isAcc(accKey(c.id, i), val)) { setRes[i] = 'ok'; continue; }
       let best = 'bad', bj = -1;
       for (const j of setIdx) { if (used.has(j)) continue; const s = txtStat({ ...c, id: '_' }, { ...F[j], m: 'txt' }, j, val); if (s === 'ok') { best = 'ok'; bj = j; break; } if (s === 'near' && best !== 'ok') { best = 'near'; bj = j; } }
@@ -1103,7 +1109,7 @@ function evalTask(t, ans, man) {
   let units = 0, got = 0; const items = {};
   for (const id of t.ids) { const c = CI[id]; if (!c) continue; const e = evalItem(c, ans[id], man); items[id] = e; units += e.fr.length; got += e.fr.reduce((a, b) => a + b, 0); }
   const raw = units ? t.pts * got / units : 0;
-  const pts = Math.floor(raw * 2 + 1e-9) / 2;   // jak u organizatora: najwyżej połówki punktu
+  const pts = Math.floor(raw + 1e-9);   // tylko pełne punkty – na olimpiadzie nie ma połówek
   return { pts, max: t.pts, items, units, got };
 }
 const answered = v => Array.isArray(v) ? v.some(x => Array.isArray(x) ? x.length : (x && String(x).trim())) : !!(v && String(v).trim());
@@ -1172,6 +1178,7 @@ function vTest(app) {
       box.outerHTML = fieldHTML(CI[id], fd, fi, a[fi], R, false); saveSoon(); upNav(); return;
     }
     const clr = e.target.closest('[data-clr]'); if (clr) { const box = clr.closest('[data-fi]'), id = box.dataset.id, fi = +box.dataset.fi; const a = R.ans[id] = (R.ans[id] || []).slice(); a[fi] = []; box.outerHTML = fieldHTML(CI[id], fieldsOf(CI[id])[fi], fi, [], R, false); saveSoon(); upNav(); return; }
+    const tgb = e.target.closest('[data-tg]'); if (tgb) { const [id, fi] = tgb.dataset.tg.split('|'); const v = ((R.ans[id] || [])[+fi]) || ''; const k = accKey(id, fi), ok = tgb.dataset.st === 'ok'; if (ok) { setAcc(k, v, false); setRej(k, v, true); toast('Odpowiedź nieuznana'); } else { setRej(k, v, false); setAcc(k, v, true); toast('Odpowiedź uznana'); } persist(); touch('meta'); const sec = tgb.closest('[data-ti]'); sec.outerHTML = taskHTML(R, +sec.dataset.ti); mountTaskMaps(tk, R); upNav(); return; }
     const ck = e.target.closest('[data-chk]'); if (ck) { const i = +ck.dataset.chk; R.chk[i] = 1; saveSoon(); const sec = ck.closest('[data-ti]'); sec.outerHTML = taskHTML(R, i); mountTaskMaps(tk, R); upNav(); return; }
   };
   // zegar
@@ -1196,6 +1203,7 @@ function taskHTML(R, i) {
   const hasMap = t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => f.m === 'map'));
   return `<section class="tk ${one ? 'tk1' : ''}" data-ti="${i}"><div class="tkh"><span><b>Zadanie ${esc(t.no)}.</b>${t.title ? ' ' + esc(t.title) : ''}</span><span class="mono small">${ev ? `${fmtPts(ev.pts)} / ` : ''}${fmtPts(t.pts)} pkt</span></div>
   ${hasMap ? `<div class="tkgrid"><div class="tkmap" data-map="${i}"><div class="small muted tkmaph">Mapa do zadania – kliknij państwo, żeby wpisać jego numer w zaznaczone pole „nr”.</div><div class="mapslot"></div></div><div class="tkitems">` : ''}
+  ${shown && t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => ['txt', 'num', 'map', 'set'].includes(f.m))) ? '<div class="small muted" style="margin:-2px 0 8px">Ocenę każdej odpowiedzi możesz zmienić, klikając ✓ / ✗ obok niej.</div>' : ''}
   ${t.ids.map(id => itemHTML(CI[id], R, shown, ev)).join('')}${hasMap ? '</div></div>' : ''}
   ${R.tr && !shown ? `<div class="row" style="margin-top:10px"><button class="btn pri" data-chk="${i}">Sprawdź zadanie</button></div>` : ''}</section>`;
 }
@@ -1220,7 +1228,8 @@ const ST_TXT = { ok: '✓', near: '≈', bad: '✗', empty: '–', part: '½', m
 function fieldHTML(c, fd, i, v, R, shown, st) {
   const lab = fd.l ? `<span class="flab">${esc(fd.l)}</span>` : '';
   const dis = shown ? 'disabled' : '';
-  const badge = shown ? `<span class="fst ${st}" title="${{ ok: 'dobrze', near: 'prawie – do uznania', bad: 'źle', empty: 'brak odpowiedzi', part: 'częściowo', man: 'oceń sam' }[st] || ''}">${ST_TXT[st] || ''}</span>` : '';
+  const tg = shown && ['txt', 'num', 'map', 'set'].includes(fd.m) && v && String(v).trim();
+  const badge = tg ? `<button type="button" class="fst fbtn ${st}" data-tg="${c.id}|${i}" data-st="${st}" title="Kliknij, żeby zmienić ocenę (uznaj / nie uznawaj)">${ST_TXT[st] || ''}</button>` : shown ? `<span class="fst ${st}" title="${{ ok: 'dobrze', near: 'prawie – do uznania', bad: 'źle', empty: 'brak odpowiedzi', part: 'częściowo', man: 'oceń sam' }[st] || ''}">${ST_TXT[st] || ''}</span>` : '';
   const attrs = `data-id="${c.id}" data-fi="${i}"`;
   if (fd.m === 'pick' || fd.m === 'multi') {
     const sel = fd.m === 'pick' ? [v] : (v || []).map(x => fd.o[x]);
@@ -1294,7 +1303,8 @@ function vWynik2(app, t) {
   };
   draw();
   $('#rev').onclick = e => {
-    const b = e.target.closest('[data-acc]'); if (b) { const [id, fi] = b.dataset.acc.split('|'); const v = ((t.ans[id] || [])[+fi]) || ''; setAcc(accKey(id, fi), v, b.dataset.on !== '1'); persist(); touch('meta'); draw(); return; }
+    const b = e.target.closest('[data-acc]'); if (b) { const [id, fi] = b.dataset.acc.split('|'); const v = ((t.ans[id] || [])[+fi]) || ''; setAcc(accKey(id, fi), v, b.dataset.on !== '1'); setRej(accKey(id, fi), v, false); persist(); touch('meta'); draw(); return; }
+    const rj = e.target.closest('[data-rej]'); if (rj) { const [id, fi] = rj.dataset.rej.split('|'); const v = ((t.ans[id] || [])[+fi]) || ''; const on = rj.dataset.on !== '1'; setRej(accKey(id, fi), v, on); if (on) setAcc(accKey(id, fi), v, false); persist(); touch('meta'); draw(); return; }
     const m = e.target.closest('[data-man]'); if (m) { const [id, fi, val] = m.dataset.man.split('|'); t.man[accKey(id, fi)] = +val; persist(); touch('meta'); draw(); return; }
     const el = e.target.closest('[data-el]'); if (el) { const [id, fi] = el.dataset.el.split('|'); const all = $$(`[data-el="${id}|${fi}"]`); const on = all.filter(x => x.checked).length; t.man[accKey(id, fi)] = Math.round(on / all.length * 100) / 100; persist(); touch('meta'); draw(); }
   };
@@ -1325,14 +1335,14 @@ function revItem(t, c, e) {
     else if (fd.m === 'set') { your = val || ''; key = ''; }
     else { your = val || ''; key = fd.k[0] || ''; }
     const canAcc = ['txt', 'num', 'map', 'set'].includes(fd.m) && val && String(val).trim() && st !== 'empty';
-    const accOn = canAcc && isAcc(accKey(c.id, i), val);
+    const accOn = canAcc && isAcc(accKey(c.id, i), val), rejOn = canAcc && isRej(accKey(c.id, i), val);
     let extra = '';
     if (fd.m === 'long') {
       const els = String(c.a).split(/(?<=[.;])\s+(?=[A-ZŁŚŻ0-9„(])/).filter(x => x.trim().length > 3);
       const cur = t.man[accKey(c.id, i)];
       extra = `<div class="small" style="margin-top:6px">Zaznacz elementy klucza, które są w Twojej wypowiedzi (punkty liczą się proporcjonalnie):</div><div class="kel">${els.map((x, j) => `<label class="ck small"><input type="checkbox" data-el="${c.id}|${i}" ${cur != null && j < Math.round(cur * els.length) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>`;
     }
-    return `<div class="rrow ${st}"><span class="rlab">${esc(fd.l || (F.length > 1 ? `pole ${i + 1}` : 'odpowiedź'))}</span><span class="ryour">${your ? esc(your).replace(/\n/g, '<br>') : '<span class="muted">brak</span>'}</span>${key ? `<span class="rkey">${esc(key)}</span>` : '<span></span>'}<span class="fst ${st}">${ST_TXT[st] || ''}</span>${canAcc && (st !== 'ok' || accOn) ? `<button class="btn sm ${accOn ? 'on' : ''}" data-acc="${c.id}|${i}" data-on="${accOn ? 1 : 0}">${accOn ? 'Uznane ✓ (cofnij)' : 'Uznaję'}</button>` : ''}${extra}</div>`;
+    return `<div class="rrow ${st}"><span class="rlab">${esc(fd.l || (F.length > 1 ? `pole ${i + 1}` : 'odpowiedź'))}</span><span class="ryour">${your ? esc(your).replace(/\n/g, '<br>') : '<span class="muted">brak</span>'}</span>${key ? `<span class="rkey">${esc(key)}</span>` : '<span></span>'}<span class="fst ${st}">${ST_TXT[st] || ''}</span>${canAcc ? (rejOn ? `<button class="btn sm on" data-rej="${c.id}|${i}" data-on="1">Nieuznane ✗ (cofnij)</button>` : (st !== 'ok' || accOn) ? `<button class="btn sm ${accOn ? 'on' : ''}" data-acc="${c.id}|${i}" data-on="${accOn ? 1 : 0}">${accOn ? 'Uznane ✓ (cofnij)' : 'Uznaję'}</button>` : `<button class="btn sm" data-rej="${c.id}|${i}" data-on="0">Nie uznaję</button>`) : ''}${extra}</div>`;
   }).join('');
   return `<div class="it"><div class="iq">${c.k === 'op' ? esc(c.q) : c.q}</div><div class="rtab">${rows}</div>${F.some(f => f.m === 'set') || F[0].m === 'long' ? `<div class="keyrow small"><span class="muted">Klucz${F.some(f => f.m === 'set') ? ' (kolejność dowolna)' : ''}:</span> ${esc(c.a)}</div>` : ''}${exNotes(c)}<div class="src">${esc(c.src || '')}</div></div>`;
 }
@@ -1682,7 +1692,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261216k')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261216m')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
