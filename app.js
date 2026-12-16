@@ -406,7 +406,7 @@ function planHTML(dOkr) {
   return `<div class="card"><table class="plantab"><tbody>${rows.map(r => `<tr><td class="mono" style="white-space:nowrap;width:120px">${r[0]}</td><td>${r[1]}</td><td style="width:1%;white-space:nowrap">${r[2].map(x => `<a class="btn sm" href="#${x === 'arkusze' ? 'testy' : x}">${(NAV.find(n => n[0] === x) || [x, { arkusze: 'Arkusze', quiz: 'Quiz' }[x] || x])[1]}</a>`).join(' ')}</td></tr>`).join('')}</tbody></table>
   <p class="small muted" style="margin:10px 0 0">Po 19 XII plan przełącza się na etap centralny: dział III, KPP UE (40 pkt w cz. II!) i quiz finałowy.</p></div>`;
 }
-function testRow(t) { return `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><b>${esc(t.title)}</b> <span class="muted small">· ${fmtShort(t.date)}</span></span><span class="mono">${fmtPts(t.score)} / ${t.max} pkt (${pct(t.score, t.max)}%)</span></div>`; }
+function testRow(t) { return `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><b>${esc(t.title)}</b> <span class="muted small">· ${fmtShort(t.date)}</span></span><span class="mono">${fmtPts(t.score)} / ${fmtPts(t.max)} pkt</span></div>`; }
 const fmtPts = x => Number.isInteger(x) ? x : x.toFixed(1).replace('.', ',');
 
 /* ---------- ANALIZA ---------- */
@@ -760,7 +760,7 @@ const KIND_N = { szk: 'Szkolny', okr1: 'Okręgowy cz. I', okr2: 'Okręgowy cz. I
 function vTesty(app, all) {
   const t = now(), e = examDates(), dO = daysTo(e.okr, t), dC = daysTo(e.ctr, t);
   const hist = S.tests.slice().reverse();
-  const best = k => { if (k === 'okrsim') { const L = simPairs(); if (!L.length) return ''; const P = L.map(x => x.sum); return `<p class="small tbest">Pełnych symulacji: ${L.length} · ostatnio ${fmtPts(P[P.length - 1])}/80 · najlepiej ${fmtPts(Math.max(...P))}/80</p>`; } const L = S.tests.filter(x => x.kind === k); if (!L.length) return ''; const b = Math.max(...L.map(x => pct(x.score, x.max))), l = L[L.length - 1]; return `<p class="small tbest">Podejść: ${L.length} · ostatnio ${pct(l.score, l.max)}% · najlepiej ${b}%</p>`; };
+  const best = k => { if (k === 'okrsim') { const L = simPairs(); if (!L.length) return ''; const P = L.map(x => x.sum); return `<p class="small tbest">Pełnych symulacji: ${L.length} · ostatnio ${fmtPts(P[P.length - 1])}/80 · najlepiej ${fmtPts(Math.max(...P))}/80</p>`; } const L = S.tests.filter(x => x.kind === k); if (!L.length) return ''; const bb = L.reduce((a, x) => (x.score / Math.max(1, x.max) > a.score / Math.max(1, a.max) ? x : a), L[0]), l = L[L.length - 1]; return `<p class="small tbest">Podejść: ${L.length} · ostatnio ${fmtPts(l.score)}/${fmtPts(l.max)} pkt · najlepiej ${fmtPts(bb.score)}/${fmtPts(bb.max)} pkt</p>`; };
   const card = k => { const p = PRESETS.find(x => x.kind === k); return `<div class="tcard"><h3>${p.title}</h3><p class="small"><b>${p.desc}</b></p><p class="small muted">${p.real}</p>${best(k)}<button class="btn ${p.pri ? 'pri' : ''}" data-k="${k}">Zacznij</button></div>`; };
   const stage = (title, when, keys, open) => `<details class="tstage" ${open ? 'open' : ''}><summary><b>${title}</b><span class="small muted">${when}</span></summary><div class="tcards">${keys.map(card).join('')}</div></details>`;
   const kinds = Object.keys(KIND_N).filter(k => S.tests.some(x => x.kind === k));
@@ -779,7 +779,7 @@ function vTesty(app, all) {
    <label><span class="small muted">Liczba pytań</span><input type="number" id="cn" value="20" min="5" max="80"></label>
   </div><label class="ck"><input type="checkbox" id="cbad"> tylko pytania, w których się myliłem (w fiszkach lub testach)</label><button class="btn" id="cgo">Generuj</button></div></details>
   <h2>Historia wyników</h2>
-  ${hist.length ? `${kinds.length ? `<div class="card tw"><table class="thist"><thead><tr><th>Rodzaj</th><th>Podejść</th><th>Ostatni</th><th>Średnio</th><th>Najlepszy</th></tr></thead><tbody>${simPairs().length ? (() => { const P = simPairs().map(x => x.sum); return `<tr><td><b>Pełna symulacja okręgowego</b> <span class="small muted">/ 80</span></td><td class="mono">${P.length}</td><td class="mono">${fmtPts(P[P.length - 1])}</td><td class="mono">${fmtPts(Math.round(P.reduce((a, b) => a + b, 0) / P.length * 2) / 2)}</td><td class="mono">${fmtPts(Math.max(...P))}</td></tr>`; })() : ''}${kinds.map(k => { const L = S.tests.filter(x => x.kind === k), P = L.map(x => pct(x.score, x.max)); return `<tr><td><b>${KIND_N[k]}</b></td><td class="mono">${L.length}</td><td class="mono">${P[P.length - 1]}%</td><td class="mono">${Math.round(P.reduce((a, b) => a + b, 0) / P.length)}%</td><td class="mono">${Math.max(...P)}%</td></tr>`; }).join('')}</tbody></table></div>` : ''}
+  ${hist.length ? `${kinds.length ? `<div class="card tw"><table class="thist"><thead><tr><th>Rodzaj</th><th>Podejść</th><th>Ostatni</th><th>Średnio</th><th>Najlepszy</th></tr></thead><tbody>${simPairs().length ? (() => { const P = simPairs().map(x => x.sum); return `<tr><td><b>Pełna symulacja okręgowego</b> <span class="small muted">/ 80</span></td><td class="mono">${P.length}</td><td class="mono">${fmtPts(P[P.length - 1])}</td><td class="mono">${fmtPts(Math.round(P.reduce((a, b) => a + b, 0) / P.length * 2) / 2)}</td><td class="mono">${fmtPts(Math.max(...P))}</td></tr>`; })() : ''}${kinds.map(k => { const L = S.tests.filter(x => x.kind === k), l = L[L.length - 1], mx = Math.max(...L.map(x => x.max)), same = L.every(x => x.max === mx), P = L.map(x => x.score), bb = L.reduce((a, x) => (x.score / Math.max(1, x.max) > a.score / Math.max(1, a.max) ? x : a), L[0]), avg = Math.round(P.reduce((a, b) => a + b, 0) / P.length * 2) / 2; return `<tr><td><b>${KIND_N[k]}</b>${same ? ` <span class="small muted">/ ${fmtPts(mx)}</span>` : ''}</td><td class="mono">${L.length}</td><td class="mono">${fmtPts(l.score)}${same ? '' : ' / ' + fmtPts(l.max)} pkt</td><td class="mono">${same ? fmtPts(avg) + ' pkt' : '–'}</td><td class="mono">${fmtPts(bb.score)}${same ? '' : ' / ' + fmtPts(bb.max)} pkt</td></tr>`; }).join('')}</tbody></table></div>` : ''}
   <div class="card">${(all ? hist : hist.slice(0, 8)).map(t => `<a href="#wynik-${t.id}" style="text-decoration:none;color:inherit">${testRow(t)}</a>`).join('')}${!all && hist.length > 8 ? `<button class="btn sm" id="hall" style="margin-top:10px">Pokaż wszystkie (${hist.length})</button>` : ''}</div>` : '<p class="muted">Jeszcze nie ma wyników.</p>'}`;
   bindSkinAndMode(); bindBanner(app); bindArchive(app);
   $('#archd').addEventListener('toggle', e => { S.settings.tdArch = e.target.open ? 1 : 0; persist(); });
@@ -1288,7 +1288,7 @@ function vWynik2(app, t) {
   const draw = () => {
     rescore2(t);
     $('#sc').innerHTML = `${fmtPts(t.score)} <span class="small muted">/ ${fmtPts(t.max)} pkt</span>`; $('#scb').style.width = pct(t.score, t.max) + '%';
-    $('#thr').textContent = thr ? `${t.score / Math.max(1, t.max) >= thr[0] ? '✓' : '✗'} ${thr[1]}` : `${pct(t.score, t.max)}% punktów`;
+    $('#thr').textContent = thr ? `${t.score / Math.max(1, t.max) >= thr[0] ? '✓' : '✗'} ${thr[1]}` : `${fmtPts(t.score)} / ${fmtPts(t.max)} pkt`;
     $('#okbad').textContent = `${t.res.filter(r => r.fr >= .999).length} dobrze · ${t.res.filter(r => r.fr < .999).length} do poprawy`;
     $('#rev').innerHTML = tasksOf(t).map((tk, i) => revTask(t, tk, i)).join('');
   };
@@ -1682,7 +1682,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261216g')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261216i')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
