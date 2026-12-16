@@ -159,3 +159,23 @@ html .opt.opt.miss{background:var(--warnbg);border:3px solid var(--warn);box-sha
 html .opt.opt.miss .l{background:var(--warn);border-color:var(--warn);color:var(--onwarn);font-size:15px}
 html .opt.opt.miss .ot{font-weight:800;color:var(--fg)}
 html .opt.opt.miss .otag{background:var(--warn);color:var(--onwarn);border:0}
+/* wyjaśnienia MC: jedna linia na odpowiedź (16 XII) */
+html .ex .exl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+html .ex .exl li{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start;line-height:1.45}
+html .ex .exl li b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;font:700 13px/1 var(--sans);background:color-mix(in srgb,var(--fg) 12%,transparent);color:var(--fg);text-transform:lowercase}
+html .ex .exl li.ok b{background:var(--ok);color:var(--card)}
+html .ex .exl li.ok span{font-weight:600}
+html .ex .exc{margin:10px 0 0;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--fg) 14%,transparent);opacity:.9}
+/* ramka wyjaśnienia jak w kursie OWM: nagłówek, każda odpowiedź w osobnej linii, litera poprawnej na zielono (16 XII) */
+html .ex.exbox,html[data-skin="onz"] .ex.exbox{background:var(--soft);border:1px solid color-mix(in srgb,var(--un) 30%,transparent);border-left:4px solid var(--un);border-radius:12px;padding:11px 15px 12px;margin-top:12px;font-size:15.5px}
+html .exbox .exh{font:800 11px/1 var(--sans);text-transform:uppercase;letter-spacing:.12em;color:var(--un);margin:1px 0 9px}
+html .exbox .exl{display:flex;gap:.75em;margin:6px 0;line-height:1.45}
+html .exbox .exl>b{flex:none;min-width:1.15em;font-weight:800;color:var(--fg)}
+html .exbox .exl.good>b{color:var(--ok)}
+html .exbox .exl>span{min-width:0}
+html .exbox .exi{font-weight:800}
+html .exbox .exp{margin:6px 0 0;line-height:1.5}
+html .exbox .exh+.exp{margin-top:0}
+html .exbox .exl+.exp{margin-top:9px;padding-top:8px;border-top:1px solid color-mix(in srgb,var(--fg) 14%,transparent)}
+html .note.exbox.uw,html[data-skin="onz"] .note.exbox.uw{background:var(--warnbg);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);border-left:4px solid var(--warn);border-radius:12px;padding:11px 15px 12px;margin-top:10px}
+html .note.exbox.uw .exh{color:var(--warn)}
