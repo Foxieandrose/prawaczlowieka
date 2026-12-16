@@ -53,7 +53,7 @@
 .cz-note{font-size:.94em;line-height:1.5;margin-top:4px;opacity:.88}
 .cz-mem{position:relative;padding-left:12px}
 .cz-mem::before{content:"";position:absolute;left:0;top:.3em;bottom:.3em;width:3px;border-radius:2px;background:var(--cz-a);opacity:.55}
-.cz-nl{display:inline-block;font-size:.74em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.65;margin-right:7px}
+.cz-lv.cz-lv{padding-left:0}.cz-lv.cz-lv::before{display:none}.cz-lv+.cz-lv{margin-top:6px;padding-top:6px;border-top:1px dashed color-mix(in srgb,currentColor 18%,transparent)}.cz-nl{display:inline-block;font-size:.74em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.65;margin-right:7px}
 .cz-defs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:10px;margin:8px 0 20px}
 .cz-defs.one{grid-template-columns:minmax(0,1fr)}
 .cz-def{border:1px solid var(--cz-line);border-radius:12px;padding:11px 14px 12px;background:var(--cz-soft);min-width:0}
@@ -334,7 +334,7 @@
       out.style.setProperty('--cz-w', Math.min(8.2, Math.max(3.4, mx * .58 + 1.6)).toFixed(1) + 'em');
       for (const r of d.rows) {
         const li = mk('li', 'cz-ti'), when = move(r[0], mk('div', 'cz-when')), what = mk('div', 'cz-what');
-        r.slice(1).forEach((c, k) => { if (!T(c) && !c.querySelector('img')) return; const e = mk('div', (k === 0 ? 'cz-ev' : 'cz-note cz-mem') + ' cz-ans'); const lb = ''; if (lb) { const s = mk('span', 'cz-nl'); s.textContent = lb; e.appendChild(s); } move(c, e); what.appendChild(e); });
+        r.slice(1).forEach((c, k) => { if (!T(c) && !c.querySelector('img')) return; const e = mk('div', (k === 0 ? 'cz-ev' : 'cz-note cz-mem') + ' cz-ans'); const lb = (d.n >= 3 && d.head[k + 1]) ? d.head[k + 1] : ''; if (lb) { const s = mk('span', 'cz-nl'); s.textContent = lb; e.appendChild(s); e.classList.add('cz-lv'); } move(c, e); what.appendChild(e); });
         li.appendChild(when); li.appendChild(what); out.appendChild(li);
       }
     } else {
@@ -343,7 +343,7 @@
         const card = mk('div', 'cz-def'), term = move(r[0], mk('div', 'cz-term'));
         term.querySelectorAll('strong,b').forEach(s => s.classList.add('cz-nomask'));
         card.appendChild(term);
-        r.slice(1).forEach((c, k) => { if (!T(c) && !c.querySelector('img')) return; const e = mk('div', 'cz-desc' + (k > 0 ? ' cz-mem' : '') + ' cz-ans'); const lb = ''; if (lb) { const s = mk('span', 'cz-nl'); s.textContent = lb; e.appendChild(s); } move(c, e); card.appendChild(e); });
+        r.slice(1).forEach((c, k) => { if (!T(c) && !c.querySelector('img')) return; const e = mk('div', 'cz-desc' + (k > 0 ? ' cz-mem' : '') + ' cz-ans'); const lb = (d.n >= 3 && d.head[k + 1]) ? d.head[k + 1] : ''; if (lb) { const s = mk('span', 'cz-nl'); s.textContent = lb; e.appendChild(s); e.classList.add('cz-lv'); } move(c, e); card.appendChild(e); });
         out.appendChild(card);
       }
     }
