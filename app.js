@@ -1024,7 +1024,7 @@ function allSheets() {
 const sheetById = id => allSheets().find(s => s.id === id);
 function sheetTasks(s) {
   if (s.mc) return s.ids.map((id, i) => ({ no: String(i + 1), title: '', pts: 1, ids: [id] }));
-  return D.tasks.filter(t => t.sid === s.id).map(t => ({ no: t.no, title: t.title, pts: t.pts, ty: t.ty, ids: CARDS.filter(c => c.k === 'op' && c.sid === s.id && c.no === t.no).map(c => c.id) })).filter(t => t.ids.length);
+  return D.tasks.filter(t => t.sid === s.id).map(t => ({ no: t.no, title: t.title, pts: t.pts, ty: t.ty, sc: t.sc, sid: t.sid, ids: CARDS.filter(c => c.k === 'op' && c.sid === s.id && c.no === t.no).map(c => c.id) })).filter(t => t.ids.length);
 }
 const PARTS = { szk: 'Szkolny', okr1: 'Okręgowy cz. I', okr2: 'Okręgowy cz. II', ctr1: 'Centralny cz. I', ctr2: 'Centralny cz. II' };
 function sheetTitle(s) { return s.part === 'aut' ? `Prognoza: ${s.name}` : `${PARTS[s.part]} · ${s.ed} ed. ${s.yr}`; }
@@ -1113,7 +1113,15 @@ function evalTask(t, ans, man) {
   // „1 pkt za prawidłowy wiersz” (np. miasto, państwo, nr): gdy punktów jest tyle co wierszy, a wiersz ma kilka pól,
   // liczą się pełne wiersze albo – korzystniej dla ucznia – pełne kolumny (zasada z kluczy okręgowych cz. II)
   const rowsIds = t.ids.filter(id => items[id] && CI[id] && CI[id].k !== 'mc');
-  if (rowsIds.length > 1 && rowsIds.length === t.pts && rowsIds.every(id => items[id].fr.length > 1 && items[id].fr.length === items[rowsIds[0]].fr.length)) {
+  // zasady z klucza: progi („8 pkt za 12 odp.; 7 pkt – 11 odp.…”) albo „po 1 pkt za każde n odpowiedzi”
+  // jednostki jak w kluczu: pole = 1 odpowiedź; kolejność/wybór wielokrotny = tyle odpowiedzi, ile elementów klucza
+  let nOk = 0, nAll = 0;
+  for (const id of t.ids) { const c = CI[id], e = items[id]; if (!c || !e) continue; if (c.k === 'mc') { nAll++; nOk += e.fr[0] >= 1 ? 1 : 0; continue; }
+    fieldsOf(c).forEach((fd, j) => { const n = (fd.m === 'ord' || fd.m === 'multi') && fd.k ? fd.k.length : 1; nAll += n; nOk += n > 1 ? Math.round((e.fr[j] || 0) * n) : (e.fr[j] >= 1 ? 1 : 0); }); }
+  const top = t.sc && t.sc.scale ? t.sc.scale.reduce((a, r) => Math.max(a, r[1]), 0) : 0;
+  if (t.sc && t.sc.scale && nAll === top) { let p = 0; for (const [lo, hi, q] of t.sc.scale) if (nOk >= lo && (nOk <= hi || hi === top)) p = Math.max(p, q); pts = Math.min(t.pts, p); }
+  else if (t.sc && t.sc.per && nAll === t.pts * t.sc.per) pts = Math.min(t.pts, Math.floor(nOk / t.sc.per));
+  else if (rowsIds.length > 1 && ((t.sc && t.sc.rows) || (!t.sc && rowsIds.length === t.pts && /_aut/.test(t.sid || ''))) && rowsIds.every(id => items[id].fr.length > 1 && items[id].fr.length === items[rowsIds[0]].fr.length)) {
     const rows = rowsIds.filter(id => items[id].fr.every(f => f >= 1)).length;
     const nc = items[rowsIds[0]].fr.length; let cols = 0;
     for (let j = 0; j < nc; j++) if (rowsIds.every(id => items[id].fr[j] >= 1)) cols++;
@@ -1228,7 +1236,7 @@ function rowLabel(c) { const q = String(c.q).replace(/\?$/, ''); const i = q.ind
 function tableHTML(t, R, shown, ev) {
   const C = t.ids.map(id => CI[id]), FF = C.map(c => fieldsOf(c)), n = FF[0].length;
   const heads = FF[0].map((f, j) => { const L = [...new Set(FF.map(F => F[j].l || ''))].filter(Boolean); if (L.length < 2) return L[0] || ''; const W = L.map(x => x.split(' ')); let k = 0; while (W.every(w => w[k] && w[k] === W[0][k])) k++; return k ? W[0].slice(0, k).join(' ') + ' ' + W.map(w => w.slice(k).join(' ')).join(' / ') : L.join(' / '); });
-  const cols = FF[0].map(f => f.m === 'map' || f.m === 'num' ? 'minmax(70px,.4fr)' : 'minmax(110px,1fr)').join(' ');
+  const cols = FF[0].map((f, j) => { if (f.m === 'map' || f.m === 'num') return 'minmax(76px,.55fr)'; const len = Math.max(...FF.map(F => Math.max(...(F[j].k || ['']).map(k => String(k).length)))); return `minmax(110px,${Math.min(2.4, Math.max(.8, len / 14)).toFixed(2)}fr)`; }).join(' ');
   const rows = C.map((c, r) => { const v = R.ans[c.id], e = ev && ev.items[c.id];
     return `<div class="ttq">${esc(rowLabel(c))}</div>${FF[r].map((fd, i) => { const st = e && e.st[i]; return `<div class="ttc ${shown && st ? 's-' + st : ''}">${fieldHTML(c, { ...fd, l: '', ph: heads[i] }, i, v && v[i], R, shown, st)}${shown && st && st !== 'ok' && fd.k && fd.k[0] ? `<div class="ttk">${esc(fd.k[0])}</div>` : ''}</div>`; }).join('')}`; }).join('');
   const notes = shown ? C.filter(c => c.e || c.u) : [];
@@ -1276,6 +1284,7 @@ function fieldHTML(c, fd, i, v, R, shown, st) {
   }
   if (fd.m === 'long') return `<label class="fld flong" ${attrs}>${lab}<textarea ${attrs} rows="6" placeholder="Twoja wypowiedź" ${dis}>${esc(v || '')}</textarea>${badge}</label>`;
   const num = fd.m === 'num' || fd.m === 'map';
+  if (shown) return `<div class="fld ${fd.m === 'map' ? 'fmap' : ''}">${lab}<span class="frow"><span class="fv ${num ? 'num' : ''}" ${attrs}>${v && String(v).trim() ? esc(v) : '&nbsp;'}</span>${badge}</span></div>`;
   return `<label class="fld ${fd.m === 'map' ? 'fmap' : ''}">${lab}<span class="frow"><input type="text" ${attrs} ${fd.m === 'map' ? 'data-map="1"' : ''} value="${esc(v || '')}" ${num ? 'inputmode="numeric" enterkeyhint="next"' : 'enterkeyhint="next"'} autocomplete="off" autocapitalize="off" spellcheck="false" ${dis} ${fd.ph ? `aria-label="${esc(fd.ph)}"` : ''} placeholder="${esc(fd.ph || (fd.m === 'map' ? 'nr' : ''))}">${badge}</span></label>`;
 }
 function mountTaskMaps(root, R) {
@@ -1726,7 +1735,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261216s')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261216t')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
