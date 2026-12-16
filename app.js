@@ -1210,11 +1210,36 @@ function taskHTML(R, i) {
   const t = R.tasks[i], shown = R.tr && R.chk[i], ev = shown ? evalTask(t, R.ans, R.man) : null;
   const one = t.ids.length === 1 && (CI[t.ids[0]] || {}).k === 'mc';
   const hasMap = t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => f.m === 'map'));
-  return `<section class="tk ${one ? 'tk1' : ''}" data-ti="${i}"><div class="tkh"><span><b>Zadanie ${esc(t.no)}.</b>${t.title ? ' ' + esc(t.title) : ''}</span><span class="mono small">${ev ? `${fmtPts(ev.pts)} / ` : ''}${fmtPts(t.pts)} pkt</span></div>
+  return `<section class="tk ${one ? 'tk1' : ''} ${tableTask(t) ? 'tktab' : ''}" data-ti="${i}"><div class="tkh"><span><b>Zadanie ${esc(t.no)}.</b>${t.title ? ' ' + esc(t.title) : ''}</span><span class="mono small">${ev ? `${fmtPts(ev.pts)} / ` : ''}${fmtPts(t.pts)} pkt</span></div>
   ${hasMap ? `<div class="tkgrid"><div class="tkmap" data-map="${i}"><div class="small muted tkmaph">Mapa do zadania – kliknij państwo, żeby wpisać jego numer w zaznaczone pole „nr”.</div><div class="mapslot"></div></div><div class="tkitems">` : ''}
   ${shown && t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => ['txt', 'num', 'map', 'set'].includes(f.m))) ? '<div class="small muted" style="margin:-2px 0 8px">Ocenę każdej odpowiedzi możesz zmienić, klikając ✓ / ✗ obok niej.</div>' : ''}
-  ${t.ids.map(id => itemHTML(CI[id], R, shown, ev)).join('')}${hasMap ? '</div></div>' : ''}
+  ${tableTask(t) ? tableHTML(t, R, shown, ev) : t.ids.map(id => itemHTML(CI[id], R, shown, ev)).join('')}${hasMap ? '</div></div>' : ''}
   ${R.tr && !shown ? `<div class="row" style="margin-top:10px"><button class="btn pri" data-chk="${i}">Sprawdź zadanie</button></div>` : ''}</section>`;
+}
+// zadania-tabele (np. „miasto, państwo, nr na mapie” dla kilku instytucji) – jak w arkuszu: nagłówek raz, wiersz na pozycję
+function tableTask(t) {
+  if (t.ids.length < 2) return false;
+  const C = t.ids.map(id => CI[id]); if (C.some(c => !c || c.k === 'mc')) return false;
+  const FF = C.map(c => fieldsOf(c)); const n = FF[0].length;
+  if (n < 2 || n > 4) return false;
+  return FF.every(F => F.length === n && F.every((f, j) => ['txt', 'num', 'map'].includes(f.m) && ['txt', 'num', 'map'].includes(FF[0][j].m) && (f.m === 'map') === (FF[0][j].m === 'map')));
+}
+function rowLabel(c) { const q = String(c.q).replace(/\?$/, ''); const i = q.indexOf(' – '); return i > 0 ? q.slice(0, i) : q; }
+function tableHTML(t, R, shown, ev) {
+  const C = t.ids.map(id => CI[id]), FF = C.map(c => fieldsOf(c)), n = FF[0].length;
+  const heads = FF[0].map((f, j) => { const L = [...new Set(FF.map(F => F[j].l || ''))].filter(Boolean); if (L.length < 2) return L[0] || ''; const W = L.map(x => x.split(' ')); let k = 0; while (W.every(w => w[k] && w[k] === W[0][k])) k++; return k ? W[0].slice(0, k).join(' ') + ' ' + W.map(w => w.slice(k).join(' ')).join(' / ') : L.join(' / '); });
+  const cols = FF[0].map(f => f.m === 'map' || f.m === 'num' ? 'minmax(70px,.4fr)' : 'minmax(110px,1fr)').join(' ');
+  const rows = C.map((c, r) => { const v = R.ans[c.id], e = ev && ev.items[c.id];
+    return `<div class="ttq">${esc(rowLabel(c))}</div>${FF[r].map((fd, i) => { const st = e && e.st[i]; return `<div class="ttc ${shown && st ? 's-' + st : ''}">${fieldHTML(c, { ...fd, l: '', ph: heads[i] }, i, v && v[i], R, shown, st)}${shown && st && st !== 'ok' && fd.k && fd.k[0] ? `<div class="ttk">${esc(fd.k[0])}</div>` : ''}</div>`; }).join('')}`; }).join('');
+  const notes = shown ? C.filter(c => c.e || c.u) : [];
+  const keys = notes.length ? `<div class="ttkeys">${notes.map(c => `<div class="small"><b>${esc(rowLabel(c))}</b> – ${c.e ? esc(c.e) : ''}${c.u ? ` <span class="ttu">Uwaga: ${esc(c.u)}</span>` : ''}</div>`).join('')}</div>` : '';
+  // krótkie nagłówki: „nr na mapie” → „nr”; wspólny początek kilku kolumn (np. „rok wejścia do”) – raz, nad tymi kolumnami
+  const short = heads.map((h, j) => FF[0][j].m === 'map' ? 'nr' : h);
+  const idx = short.map((h, j) => j).filter(j => FF[0][j].m !== 'map');
+  let cap = '';
+  if (idx.length >= 2) { const W = idx.map(j => short[j].split(' ')); let k = 0; while (W.every(w => w.length > k + 1 && w[k] === W[0][k])) k++;
+    if (k >= 2) { idx.forEach((j, x) => short[j] = W[x].slice(k).join(' ')); const a0 = idx[0] + 2, a1 = idx[idx.length - 1] + 3; if (idx.every((j, x) => !x || j === idx[x - 1] + 1)) cap = `<div class="ttcap" style="grid-column:${a0}/${a1}">${esc(W[0].slice(0, k).join(' '))}:</div>`; else idx.forEach(j => short[j] = heads[j]); } }
+  return `<div class="ttab" style="grid-template-columns:minmax(84px,.8fr) ${cols}">${cap}<div class="tth"></div>${short.map((h, j) => `<div class="tth" title="${esc(heads[j])}">${esc(h)}</div>`).join('')}${rows}</div>${keys}`;
 }
 function itemHTML(c, R, shown, ev) {
   if (!c) return '';
@@ -1251,7 +1276,7 @@ function fieldHTML(c, fd, i, v, R, shown, st) {
   }
   if (fd.m === 'long') return `<label class="fld flong" ${attrs}>${lab}<textarea ${attrs} rows="6" placeholder="Twoja wypowiedź" ${dis}>${esc(v || '')}</textarea>${badge}</label>`;
   const num = fd.m === 'num' || fd.m === 'map';
-  return `<label class="fld ${fd.m === 'map' ? 'fmap' : ''}">${lab}<span class="frow"><input type="text" ${attrs} ${fd.m === 'map' ? 'data-map="1"' : ''} value="${esc(v || '')}" ${num ? 'inputmode="numeric" enterkeyhint="next"' : 'enterkeyhint="next"'} autocomplete="off" autocapitalize="off" spellcheck="false" ${dis} placeholder="${fd.m === 'map' ? 'nr' : ''}">${badge}</span></label>`;
+  return `<label class="fld ${fd.m === 'map' ? 'fmap' : ''}">${lab}<span class="frow"><input type="text" ${attrs} ${fd.m === 'map' ? 'data-map="1"' : ''} value="${esc(v || '')}" ${num ? 'inputmode="numeric" enterkeyhint="next"' : 'enterkeyhint="next"'} autocomplete="off" autocapitalize="off" spellcheck="false" ${dis} ${fd.ph ? `aria-label="${esc(fd.ph)}"` : ''} placeholder="${esc(fd.ph || (fd.m === 'map' ? 'nr' : ''))}">${badge}</span></label>`;
 }
 function mountTaskMaps(root, R) {
   $$('.tkmap', root).forEach(async box => {
@@ -1260,7 +1285,7 @@ function mountTaskMaps(root, R) {
       let f = R.mapF && document.body.contains(R.mapF) && box.closest('[data-ti]').contains(R.mapF) ? R.mapF : null;
       if (!f) f = $$('input[data-map]:not([disabled])', box.closest('[data-ti]')).find(x => !x.value.trim()) || null;
       if (!f) { toast('Zaznacz pole „nr”, do którego wpisać numer'); return; }
-      f.value = String(n); f.dispatchEvent(new Event('input', { bubbles: true })); m && m.mark(n, 'q');
+      f.value = String(n); f.dispatchEvent(new Event('input', { bubbles: true }));
       const ins = $$('input[data-map]:not([disabled])', box.closest('[data-ti]')); const nx = ins[ins.indexOf(f) + 1]; R.mapF = nx || f;
       toast(`Wpisano nr ${n}`);
     } });
@@ -1701,7 +1726,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261216p')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261216r')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);

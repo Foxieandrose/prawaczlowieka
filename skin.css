@@ -187,3 +187,40 @@ html .qimg img:not(.qmap){height:110px;width:auto;max-width:260px;object-fit:con
 /* ręczna zmiana oceny (klik w ✓ / ✗) */
 html button.fst.fbtn{border:0;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1.5px currentColor;transition:transform .12s}
 html button.fst.fbtn:hover,html button.fst.fbtn:focus-visible{transform:scale(1.12);outline:2px solid var(--un);outline-offset:2px}
+/* zadania-tabele (wiersz na pozycję, nagłówek kolumn raz) */
+html .ttab{display:grid;gap:6px 8px;align-items:center;margin:4px 0 10px}
+html .ttab .tth{font:600 12.5px/1.3 var(--sans);color:var(--muted);padding:0 2px}
+html .ttab .ttq{font-weight:600;line-height:1.3}
+html .ttab .ttc .fld{margin:0}
+html .ttab .ttc input{width:100%;min-width:0}
+html .ttkeys{display:grid;gap:4px;margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:var(--soft)}
+html .ttkeys .ttu{color:var(--warn)}
+@media (max-width:640px){html .ttab{grid-template-columns:1fr 1fr !important}html .ttab .tth{display:none}html .ttab .ttq{grid-column:1/-1;margin-top:6px}}
+html .ttab .fst{min-width:22px;height:22px;font-size:12px}
+html .ttab .fst.empty{display:none}
+html .ttab .frow{gap:4px}
+html .ttab input{padding-left:10px;padding-right:8px}
+@media (min-width:641px){html .ttab input::placeholder{color:transparent}}
+html .ttab .ttcap{font:600 12.5px/1.2 var(--sans);color:var(--muted);text-align:center;border-bottom:1px solid var(--line);padding-bottom:3px;margin-bottom:-2px}
+html .ttab .tth{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;align-self:end}
+@media (min-width:1000px){
+  html .tk.tktab .tkgrid{align-items:center}
+  html .tk.tktab .tkgrid .tkitems{padding-bottom:6px}
+  html .tk.tktab .tkgrid + .row{justify-content:flex-end;margin-top:-4px}
+}
+@media (max-width:640px){html .ttab .ttcap{display:none}}
+/* mapa w zadaniu: bez podświetlania (klik wpisuje tylko numer) */
+html .tkmap .owmap.clk .st:hover{fill:var(--mapst)}
+html .tkmap .owmap .st.q,html .tkmap .owmap .st.sel{fill:var(--mapst)}
+html .tkmap .owmap .lb.q circle:not(.pt){fill:var(--mapst)}html .tkmap .owmap .lb.q text{fill:var(--stamp)}
+/* tabela: ocena wewnątrz pola, poprawna odpowiedź pod polem */
+html .ttab .ttc{min-width:0}
+html .ttab .ttc .frow{position:relative;display:block}
+html .ttab .ttc .fst{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0}
+html .ttab .ttc .fst.fbtn:hover,html .ttab .ttc .fst.fbtn:focus-visible{transform:translateY(-50%) scale(1.12)}
+html .ttab .ttc.s-ok input,html .ttab .ttc.s-bad input,html .ttab .ttc.s-near input,html .ttab .ttc.s-empty input{padding-right:32px}
+html .ttab .ttc.s-ok input{border-color:var(--ok);background:var(--okbg)}
+html .ttab .ttc.s-bad input,html .ttab .ttc.s-empty input{border-color:var(--bad);background:var(--badbg)}
+html .ttab .ttc.s-near input{border-color:var(--warn);background:var(--warnbg)}
+html .ttab .ttk{font:600 12px/1.25 var(--sans);color:var(--ok);margin:3px 0 0 4px;overflow-wrap:anywhere}
+html .ttab .ttk::before{content:"✓ "}
