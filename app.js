@@ -1109,7 +1109,16 @@ function evalTask(t, ans, man) {
   let units = 0, got = 0; const items = {};
   for (const id of t.ids) { const c = CI[id]; if (!c) continue; const e = evalItem(c, ans[id], man); items[id] = e; units += e.fr.length; got += e.fr.reduce((a, b) => a + b, 0); }
   const raw = units ? t.pts * got / units : 0;
-  const pts = Math.floor(raw + 1e-9);   // tylko pełne punkty – na olimpiadzie nie ma połówek
+  let pts = Math.floor(raw + 1e-9);   // tylko pełne punkty – na olimpiadzie nie ma połówek
+  // „1 pkt za prawidłowy wiersz” (np. miasto, państwo, nr): gdy punktów jest tyle co wierszy, a wiersz ma kilka pól,
+  // liczą się pełne wiersze albo – korzystniej dla ucznia – pełne kolumny (zasada z kluczy okręgowych cz. II)
+  const rowsIds = t.ids.filter(id => items[id] && CI[id] && CI[id].k !== 'mc');
+  if (rowsIds.length > 1 && rowsIds.length === t.pts && rowsIds.every(id => items[id].fr.length > 1 && items[id].fr.length === items[rowsIds[0]].fr.length)) {
+    const rows = rowsIds.filter(id => items[id].fr.every(f => f >= 1)).length;
+    const nc = items[rowsIds[0]].fr.length; let cols = 0;
+    for (let j = 0; j < nc; j++) if (rowsIds.every(id => items[id].fr[j] >= 1)) cols++;
+    pts = Math.min(t.pts, Math.max(rows, cols));
+  }
   return { pts, max: t.pts, items, units, got };
 }
 const answered = v => Array.isArray(v) ? v.some(x => Array.isArray(x) ? x.length : (x && String(x).trim())) : !!(v && String(v).trim());
@@ -1692,7 +1701,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261216o')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261216p')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
