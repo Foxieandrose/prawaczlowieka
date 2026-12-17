@@ -239,3 +239,39 @@ html .ttab .ttc.s-near .fv{border-color:var(--warn);background:var(--warnbg)}
 html .ttab .ttc .fv.num{padding-right:30px}
 html .ttab .ttc input::placeholder{color:transparent}
 @media (max-width:640px){html .ttab .ttc input:not(:disabled)::placeholder{color:var(--muted)}}
+/* tekst źródłowy / opis materiału do zadania */
+html .tktx{margin:2px 0 12px;padding:10px 14px;border-left:3px solid var(--line);background:var(--bg2,rgba(127,127,127,.06));border-radius:6px;font-size:15px;line-height:1.5}
+html .tktx p{margin:0 0 6px}html .tktx p:last-child{margin:0}
+html .tktx .gap{display:inline-block;min-width:2.2em;padding:0 4px;border-bottom:1px solid currentColor;text-align:center;font-weight:600}
+/* źródła grafik i faktów */
+html .zrtab{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+html .zr{display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+html .zr img{width:84px;height:64px;object-fit:contain;background:#fff;border-radius:6px;flex:none}
+html .zr .small{overflow-wrap:anywhere}
+html .zrf{display:grid;gap:8px;max-height:520px;overflow:auto;padding-right:4px}
+html .zrf a{overflow-wrap:anywhere}
+html .qimg img.logoimg,html .qimg img[src*="media/logo_"],html .opt img[src*="media/logo_"]{max-height:150px;max-width:260px;background:#fff;padding:6px;border-radius:8px}
+html .ttq .ttimg{margin-top:6px}
+html .ttq .ttimg img{max-width:150px;max-height:110px;background:#fff;padding:5px;border-radius:8px;display:block}
+/* zadanie z mapą: mapa od góry i przyklejona przy przewijaniu, bez pustego miejsca nad nią */
+@media (min-width:1000px){
+  html .tk.tktab .tkgrid{align-items:start}
+  html .tk.tktab .tkgrid > :first-child{position:sticky;top:76px}
+}
+/* tabela z długimi opisami wierszy: opis nad polami */
+html .ttab.wide .ttqw{grid-column:1/-1;padding:8px 0 0;font-weight:600;line-height:1.35}
+html .ttab.wide .ttqw:not(:first-of-type){border-top:1px solid var(--line);margin-top:6px;padding-top:10px}
+/* pola odpowiedzi: spokojna obwódka aktywnego pola (bez podwójnej ramki na tekście), więcej miejsca na tekst */
+html .fld input,html .fld textarea{padding:10px 14px}
+html .fld input:focus,html .fld textarea:focus,html[data-skin="onz"] .fld input:focus-visible,html[data-skin="onz"] .fld textarea:focus-visible{outline:none;border-color:var(--un);box-shadow:0 0 0 4px var(--z-ring,rgba(0,119,182,.25))}
+html .ttab input{padding-left:12px;padding-right:10px}
+@media (min-width:641px){html .flds.multi[style*="--fcols"]{grid-template-columns:var(--fcols)}}
+html details.ctxd{margin:0 0 8px}
+html details.ctxd>summary{cursor:pointer;font-size:14px;color:var(--un);font-weight:600}
+html details.ctxd .tktx{margin-top:6px}
+html .tktx .gap.on{background:var(--warnbg,#fff3c4);border-bottom:2px solid var(--warn,#b7791f);border-radius:3px}
+html .tktx p.on{background:var(--warnbg,#fff3c4);border-radius:6px;padding:4px 8px;margin-left:-8px;margin-right:-8px}
+/* długie opcje wyboru zawijają się (telefon) */
+html .chips{flex-wrap:wrap;min-width:0}
+html .chips .chip{white-space:normal;max-width:100%;text-align:left;line-height:1.3;height:auto;min-height:36px;overflow-wrap:anywhere}
+html .fld.fchips,html .fld.ford{min-width:0}

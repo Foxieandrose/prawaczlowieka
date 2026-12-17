@@ -211,7 +211,8 @@ const POOLS = {
 function buildCards() {
   const C = [];
   for (const m of D.mc) C.push({ ...m, k: 'mc', ans: m.k, pool: m.st === 'szk' ? 'szk' : m.st === 'okr1' ? 'okr1' : m.st === 'aut' ? 'aut' : (m.t === 'KPP' ? 'kpp' : 'new'), lvl: m.st === 'szk' ? 'szk' : m.st === 'okr1' ? 'okr' : (m.lvl || 'szk') });
-  for (const o of D.op) C.push({ ...o, k: 'op', pool: o.st === 'okr2' ? 'okr2' : o.st === 'aut' ? 'aut' : 'ctr', lvl: o.st === 'okr2' ? 'okr' : o.st === 'aut' ? (o.lvl || 'okr') : 'ctr', src: sheetLabel(o.sid) + ' · zad. ' + o.no + ' – ' + o.tt, mapimg: o.ty === 'mapa' && o.st === 'aut' ? 1 : 0 });
+  const TXM = {}; for (const t of D.tasks || []) if (t.tx) TXM[t.sid + '|' + t.no] = t.tx;
+  for (const o of D.op) C.push({ ...o, ctx: TXM[o.sid + '|' + o.no], k: 'op', pool: o.st === 'okr2' ? 'okr2' : o.st === 'aut' ? 'aut' : 'ctr', lvl: o.st === 'okr2' ? 'okr' : o.st === 'aut' ? (o.lvl || 'okr') : 'ctr', src: sheetLabel(o.sid) + ' · zad. ' + o.no + ' – ' + o.tt, mapimg: o.ty === 'mapa' && o.st === 'aut' ? 1 : 0 });
   for (const q of D.qz) C.push({ id: q.id, k: 'qz', pool: 'qz', lvl: 'ctr', t: q.t, q: q.q, a: q.a, u: q.u, cat: q.cat, ed: q.ed, src: `Quiz finałowy ${q.ed} OWPC (${q.yr}), kat. ${q.cn}: ${q.cat}` });
   for (const b of D.basic) C.push({ id: b.id, k: 'bc', pool: b.lvl === 'ctr' ? 'kpp' : 'bc', lvl: b.lvl, t: b.t, q: b.f, a: b.b, e: b.x, img: b.img, l: b.l, tg: b.tg || [] });
   if (D.kpp) {
@@ -627,8 +628,14 @@ function renderCard(app) {
   </div>`;
   bindCard(app, c);
 }
+// tekst zadania z zaznaczoną luką / opisem, o który pyta dane pytanie
+function ctxHL(x, ids) {
+  const L = ids.flatMap(id => [...String((CI[id] || {}).q || '').matchAll(/\(([a-h]\d?|\d{1,2})\)|Opis ([A-H])/g)].map(m => m[1] ? 'g' + m[1] : 'o' + m[2]));
+  let h = x; for (const l of L) h = l[0] === 'g' ? h.split(`<span class="gap">(${l.slice(1)}`).join(`<span class="gap on">(${l.slice(1)}`) : h.split(`<p><b>Opis ${l.slice(1)}.</b>`).join(`<p class="on"><b>Opis ${l.slice(1)}.</b>`);
+  return h;
+}
 function stemHTML(c) {
-  let h = `<div class="fq">${c.q}</div>`;
+  let h = (c.ctx ? `<div class="tktx">${ctxHL(c.ctx, [c.id])}</div>` : '') + `<div class="fq">${c.q}</div>`;
   if (c.img) h += `<div class="qimg" style="text-align:center">${c.img}</div>`;
   if (c.mapimg && D.mapa) h += mapDetHTML('Pokaż mapę');
   return h;
@@ -651,7 +658,7 @@ function backHTML(c, info) {
     h += c.o.map((o, i) => optRev(c, i, answered ? s.sel.has(LET[i]) : null)).join('');
     h += `<div class="row between" style="margin-top:6px"><span class="ans">Poprawne: ${ok.join(', ')}</span>${answered ? `<span class="verdict ${good ? 'ok' : 'bad'}">${g === 2 ? 'Dobrze (wariant klucza)' : good ? 'Dobrze' : 'Źle'}</span>` : ''}</div>${altNote(c)}`;
   } else {
-    h += `<div class="fq" style="font-size:17px">${c.q}</div><div class="ans">${esc(c.a)}</div>`;
+    h += `${c.ctx ? `<details class="ctxd"><summary>Tekst do zadania</summary><div class="tktx">${ctxHL(c.ctx, [c.id])}</div></details>` : ''}<div class="fq" style="font-size:17px">${c.q}</div>${c.img ? `<div class="qimg" style="text-align:center">${c.img}</div>` : ''}<div class="ans">${esc(c.a)}</div>`;
     if (s.typed) { const a = isAcc(c.id, s.typed), m = scoreOpen(c.id, s.typed, c.a); h += `<div class="small" id="tyv">Twoja odpowiedź: <b>${esc(s.typed)}</b> <span class="verdict ${m >= .8 ? 'ok' : m >= .45 ? 'mid' : 'bad'}" style="margin-left:6px">${a ? 'uznana' : m >= .8 ? 'zgodna' : m >= .45 ? 'częściowo' : 'inna'}</span>${m < .8 ? ` <button class="btn sm" id="accOne" style="margin-left:6px">✓ Uznaję moją odpowiedź</button>` : ''}</div>`; }
   }
   h += exBox(c) + uBox(c);
@@ -895,7 +902,8 @@ function startTest(p) {
     items = take(pool, p.n || 20);
   }
   if (!items.length) { toast('Brak pytań dla tych ustawień'); return; }
-  const tr = (p.mode || S.settings.tmode) === 'tren' && p.mode !== 'test';
+  // symulacja etapu zawsze na czas (inaczej nie ma przejścia do cz. II i wyniku łącznego)
+  const tr = !p.sim && (p.mode || S.settings.tmode) === 'tren' && p.mode !== 'test';
   runStart({ kind: p.kind, title: p.title + (tr ? ' – trening' : ''), tasks: itemsToTasks(items), mins: tr ? 0 : p.mins || 0, tr, sim: tr ? null : p.sim, part: p.part });
 }
 function buildOpenTest(target, stages, mapPts, allowCtr) {
@@ -922,9 +930,9 @@ function vWynikOld(app, id) {
   const byT = {}; for (const r of t.res) { const c = CI[r.id]; if (!c) continue; const a = byT[c.t] || (byT[c.t] = { n: 0, p: 0 }); a.n++; a.p += r.pts; }
   const open = t.res.filter(r => r.k !== 'mc');
   app.innerHTML = `<div class="eyebrow">Wynik testu · ${fmtDate(t.date)} · ${Math.floor(t.dur / 60)} min ${t.dur % 60} s</div><h1>${esc(t.title)}</h1>
+  ${simHTML(t)}
   <div class="grid g3 restop"><div class="card"><div class="pts" id="sc">${fmtPts(t.score)} <span class="small muted">/ ${t.max} pkt</span></div><div class="bar" style="margin-top:10px"><i id="scb" style="width:${pct(t.score, t.max)}%"></i></div>${thr ? `<p class="small" style="margin:10px 0 0">${t.score * (t.kind === 'okr2' || t.kind === 'ctr2' ? 40 / t.max : t.kind === 'ctr1' ? 50 / t.max : 1) >= thr[0] ? '✓' : '✗'} ${thr[1]}</p>` : ''}</div>
   <div class="card" style="grid-column:span 2"><h3>Tematy</h3>${bars(Object.entries(byT).sort((a, b) => a[1].p / a[1].n - b[1].p / b[1].n).map(([k, v]) => [tname(k), pct(v.p, v.n)]), 100, 'c4', '%')}</div></div>
-  ${simHTML(t)}
   ${open.length ? `<div class="callout"><b>Pytania otwarte sprawdziła aplikacja – po podobieństwie do klucza.</b> To tylko propozycja: jeśli uznajesz swoją odpowiedź za poprawną, kliknij <b>„✓ Uznaję”</b> – wynik przeliczy się od razu, a ta odpowiedź będzie odtąd zaliczana automatycznie (w testach i fiszkach). Jak na olimpiadzie: 1 albo 0 pkt, bez połówek. <div class="row" style="margin-top:8px"><button class="btn sm" id="accAll">Uznaj wszystkie wpisane jako poprawne</button><button class="btn sm" id="claude" hidden>Oceń otwarte z Claude</button></div></div>` : ''}
   <div class="row noprint resact"><button class="btn pri" id="toSrs">Błędne pytania do powtórek</button><a class="btn" href="#testy">Nowy test</a><span class="small muted">${t.res.filter(r => r.pts >= 1).length} dobrze · ${t.res.filter(r => r.pts < 1).length} źle</span></div>
   <h2 class="revh">Przegląd odpowiedzi</h2>
@@ -972,7 +980,7 @@ function grpHead(arr, i, res) {
 }
 function revHTML(r, i) {
   const c = CI[r.id]; if (!c) return '';
-  let body = `<div class="fq" style="font-size:17px">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.mapimg ? mapDetHTML('Pokaż mapę') : ''}`;
+  let body = `${c.ctx ? `<details class="ctxd"><summary>Tekst do zadania</summary><div class="tktx">${ctxHL(c.ctx, [c.id])}</div></details>` : ''}<div class="fq" style="font-size:17px">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.mapimg ? mapDetHTML('Pokaż mapę') : ''}`;
   if (c.k === 'mc') body += c.o.map((o, j) => optRev(c, j, (r.user || '').includes(LET[j]), 'div')).join('') + `<div class="mcsum">Twoja odpowiedź: <b>${r.user ? r.user.split('').join(', ') : 'brak'}</b> · klucz: <b>${c.ans.split('').join(', ')}</b>${r.alt ? ' · <span class="ok-t">zaliczona jako wariant klucza</span>' : ''}</div>${altNote(c)}`;
   else body += `<div class="small">Twoja odpowiedź: <b>${r.user ? esc(r.user) : '<span class="muted">brak</span>'}</b></div><div class="ans">Klucz: ${esc(c.a)}</div>${r.user ? `<div class="seg accseg">${[[1, '✓ Uznaję – 1 pkt'], [0, '✗ 0 pkt']].map(([g, l]) => `<button data-i="${i}" data-g="${g}" class="${r.pts === g ? 'on' : ''}">${l}</button>`).join('')}</div><div class="small ok-t" id="an${i}">${r.acc ? 'Uznana – ta odpowiedź będzie odtąd zaliczana automatycznie.' : ''}</div>` : ''}<div class="small" id="cl${i}"></div>`;
   body += exBox(c) + uBox(c);
@@ -1024,7 +1032,7 @@ function allSheets() {
 const sheetById = id => allSheets().find(s => s.id === id);
 function sheetTasks(s) {
   if (s.mc) return s.ids.map((id, i) => ({ no: String(i + 1), title: '', pts: 1, ids: [id] }));
-  return D.tasks.filter(t => t.sid === s.id).map(t => ({ no: t.no, title: t.title, pts: t.pts, ty: t.ty, sc: t.sc, sid: t.sid, ids: CARDS.filter(c => c.k === 'op' && c.sid === s.id && c.no === t.no).map(c => c.id) })).filter(t => t.ids.length);
+  return D.tasks.filter(t => t.sid === s.id).map(t => ({ no: t.no, title: t.title, tx: t.tx, pts: t.pts, ty: t.ty, sc: t.sc, sid: t.sid, ids: CARDS.filter(c => c.k === 'op' && c.sid === s.id && c.no === t.no).map(c => c.id) })).filter(t => t.ids.length);
 }
 const PARTS = { szk: 'Szkolny', okr1: 'Okręgowy cz. I', okr2: 'Okręgowy cz. II', ctr1: 'Centralny cz. I', ctr2: 'Centralny cz. II' };
 function sheetTitle(s) { return s.part === 'aut' ? `Prognoza: ${s.name}` : `${PARTS[s.part]} · ${s.ed} ed. ${s.yr}`; }
@@ -1035,11 +1043,12 @@ function fieldsOf(c) {
   if (c.f) return c.f;
   return [{ l: '', k: [c.a], m: c.ty === 'wyp' ? 'long' : 'txt' }];
 }
-const MONTHS = ['stycz', 'lut', 'marz', 'kwie', 'maj', 'czerw', 'lip', 'sierp', 'wrze', 'pazdz', 'listop', 'grud'];
+const MONTHS = ['stycz', 'lut', 'mar', 'kwie', 'maj', 'czerw', 'lip', 'sierp', 'wrze', 'pazdz', 'listop', 'grud'];
 const RMON = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
 function dnorm(s) {
-  let f = fold(s).replace(/\b(stycz|lut|marz|kwie|maj|czerw|lip|sierp|wrze|pazdz|listop|grud)[a-z]*/g, m => ' ' + (MONTHS.findIndex(x => m.startsWith(x)) + 1) + ' ');
+  let f = fold(s).replace(/\b(stycz|lut|mar(?=z|c)|kwie|maj|czerw|lip|sierp|wrze|pazdz|listop|grud)[a-z]*/g, m => ' ' + (MONTHS.findIndex(x => m.startsWith(x)) + 1) + ' ');
   f = f.replace(/(\d)\s*[.\s]\s*(i{1,3}|iv|vi{0,3}|ix|xi{0,2}|x)\s*[.\s]\s*(\d)/g, (m, a, r, b) => `${a} ${RMON[r]} ${b}`);
+  f = f.replace(/(\d)\s*[.\s]\s*(i{1,3}|iv|vi{0,3}|ix|xi{0,2}|x)\s*(?=$|[,;)]|r\b)/g, (m, a, r) => `${a} ${RMON[r]} `);
   return f;
 }
 const digs = s => (dnorm(s).match(/\d+/g) || []).map(x => String(+x));
@@ -1052,6 +1061,9 @@ function txtStat(c, fd, fi, v) {
   const u = nrm(v || ''); if (!u) return 'empty';
   if (isRej(accKey(c.id, fi), v)) return 'bad';
   if (isAcc(accKey(c.id, fi), v)) return 'ok';
+  if ((fd.no || []).some(k => nrm(k) === u)) return 'bad';
+  // mylone słowa, za które w kluczach jest 0 pkt („kulturowych” zamiast „kulturalnych”, „Afryki” zamiast „Afrykańskiej”)
+  if ((fd.k || []).every(k => { const fk = fold(k); return [['kulturaln', 'kulturow'], ['afrykansk', 'afryki']].some(([a, b]) => fk.includes(a) && fold(v).includes(b) && !fk.includes(b)); })) return 'bad';   // odpowiedzi błędne podobne do klucza (np. „Organizacja Jedności Afrykańskiej” przy Unii Afrykańskiej)
   const ks = (fd.k || []).filter(Boolean); if (!ks.length) return 'bad';
   if (ks.some(k => nrm(k) === u)) return 'ok';
   const k0 = ks[0];
@@ -1059,15 +1071,20 @@ function txtStat(c, fd, fi, v) {
     const dk = digs(k0), du = digs(v);
     if (dk.length) { if (du.join(' ') === dk.join(' ')) return 'ok'; if (ks.some(k => digs(k).join(' ') === du.join(' ') && du.length)) return 'ok'; if (du.length && du.every(x => dk.includes(x))) return 'near'; return 'bad'; }
   }
-  const fk = fold(k0);
-  if (/^nie\b/.test(fk)) return /^nie\b/.test(u) ? 'ok' : 'bad';
-  if (/^tak\b/.test(fk)) return /^tak\b/.test(u) ? 'ok' : 'bad';
+  const fk = nrm(k0);
+  // numer rzymski (rozdział I, generacja II, część III): wystarczy sam numer
+  for (const k of ks) { const rk = nrm(k).match(/(?:^|(?:rozdzial|rozdziale|czesc|czesci|tytul|tytule|generacja|generacji|protokol|dzial|ksiega|etap|sesja|edycja) )([ivxl]{1,6})$/); if (rk && (u === rk[1] || u.endsWith(' ' + rk[1]))) return 'ok'; }
+  // odpowiedź TAK/NIE (także „nie należy do NATO”): wystarczy samo „tak”/„nie”; dłuższe klucze na „nie…” oceniane normalnie
+  if (fk === 'nie' || fk === 'tak' || /^nie (nalezy|jest czlonkiem|jest strona|ratyfikowala|podpisala)\b/.test(fk)) { const yes = fk.startsWith('tak'); if (u === (yes ? 'tak' : 'nie') || u === fk) return 'ok'; if (/^nie (nalezy|jest)/.test(fk) && /^nie (nalezy|jest)/.test(u)) return 'ok'; if (/^(tak|nie)\b/.test(u)) return 'bad'; }
   const person = (c.ty === 'osoby' || /^kto\b|osoba|imię|nazwisk|prezes|przewodnicz|rzecznik|sekretarz|komisarz|autor|twórca|papież|prezydent|premier|dyktator/i.test(fd.l || '') || /^Kto\b/.test(c.q || '')) && isNameLike(k0);
   if (person) {
     const ut = toks(v).filter(w => !TITLES.has(w));
-    for (const k of ks) { const kt = toks(k); if (kt.length === ut.length && kt.every(w => ut.includes(w))) return 'ok'; }
+    // ta sama osoba także w innym przypadku („Józefa Stalina” = „Józef Stalin”): wspólny rdzeń, różnica końcówki ≤ 3 litery
+    const same = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && Math.abs(a.length - b.length) <= 3 && a.slice(0, Math.min(a.length, b.length) - 1) === b.slice(0, Math.min(a.length, b.length) - 1));
+    const has = (arr, w) => arr.some(x => same(x, w));
+    for (const k of ks) { const kt = toks(k); if (kt.length === ut.length && kt.every(w => has(ut, w))) return 'ok'; }
     // samo nazwisko albo inna forma – do uznania; dopisek przy poprawnym nazwisku to błąd
-    if (ks.some(k => { const kt = toks(k); return ut.length < kt.length && ut.every(w => kt.includes(w)); })) return 'near';
+    if (ks.some(k => { const kt = toks(k); return ut.length < kt.length && ut.every(w => has(kt, w)); })) return 'near';
     return 'bad';
   }
   const m = Math.max(...ks.map(k => matchScore(v, k)));
@@ -1080,9 +1097,11 @@ function evalItem(c, v, man) {
   const setIdx = F.map((f, i) => f.m === 'set' ? i : -1).filter(i => i >= 0);
   const setRes = {};
   if (setIdx.length) {   // pola zamienne: każdą odpowiedź dopasuj do innej części klucza
-    const used = new Set();
+    const used = new Set(), seen = new Set();
     for (const i of setIdx) {
       const val = V[i] || ''; if (!nrm(val)) { setRes[i] = 'empty'; continue; }
+      if (seen.has(nrm(val))) { setRes[i] = 'bad'; continue; }   // ta sama odpowiedź drugi raz – bez punktu
+      seen.add(nrm(val));
       if (isRej(accKey(c.id, i), val)) { setRes[i] = 'bad'; continue; }
       if (isAcc(accKey(c.id, i), val)) { setRes[i] = 'ok'; continue; }
       let best = 'bad', bj = -1;
@@ -1095,7 +1114,7 @@ function evalItem(c, v, man) {
     const val = V[i];
     let s = 'empty', f = 0;
     if (fd.m === 'set') s = setRes[i];
-    else if (fd.m === 'pick') { if (val) s = fold(val) === fold(fd.k[0]) ? 'ok' : 'bad'; }
+    else if (fd.m === 'pick') { if (val) s = fd.k.some(k => fold(val) === fold(k) && (fd.o || []).some(o => fold(o) === fold(k))) ? 'ok' : 'bad'; }
     else if (fd.m === 'multi') { const a = Array.isArray(val) ? val.map(x => fd.o[x]) : []; if (a.length) { const good = a.filter(x => fd.k.includes(x)).length, bad = a.length - good; f = Math.max(0, (good - bad) / fd.k.length); s = f >= 1 ? 'ok' : f > 0 ? 'part' : 'bad'; } }
     else if (fd.m === 'ord') { const a = Array.isArray(val) ? val.map(x => fd.o[x]) : []; if (a.length) { const good = fd.k.filter((x, j) => a[j] === x).length; f = good / fd.k.length; s = f >= 1 ? 'ok' : f > 0 ? 'part' : 'bad'; } }
     else if (fd.m === 'long') { const m = man && man[accKey(c.id, i)]; if (m != null) { f = m; s = m >= 1 ? 'ok' : m > 0 ? 'part' : 'bad'; } else s = val && val.trim() ? 'man' : 'empty'; }
@@ -1219,6 +1238,9 @@ function taskHTML(R, i) {
   const one = t.ids.length === 1 && (CI[t.ids[0]] || {}).k === 'mc';
   const hasMap = t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => f.m === 'map'));
   return `<section class="tk ${one ? 'tk1' : ''} ${tableTask(t) ? 'tktab' : ''}" data-ti="${i}"><div class="tkh"><span><b>Zadanie ${esc(t.no)}.</b>${t.title ? ' ' + esc(t.title) : ''}</span><span class="mono small">${ev ? `${fmtPts(ev.pts)} / ` : ''}${fmtPts(t.pts)} pkt</span></div>
+  ${(() => { if (t.tx) return `<div class="tktx">${t.tx}</div>`; const x = new Set(t.ids.map(id => (CI[id] || {}).ctx)).size === 1 && (CI[t.ids[0]] || {}).ctx; if (!x) return '';
+    // pytanie wyjęte z zadania: zaznacz jego lukę / opis w tekście
+    return `<div class="tktx">${ctxHL(x, t.ids)}</div>`; })()}
   ${hasMap ? `<div class="tkgrid"><div class="tkmap" data-map="${i}"><div class="small muted tkmaph">Mapa do zadania – kliknij państwo, żeby wpisać jego numer w zaznaczone pole „nr”.</div><div class="mapslot"></div></div><div class="tkitems">` : ''}
   ${shown && t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => ['txt', 'num', 'map', 'set'].includes(f.m))) ? '<div class="small muted" style="margin:-2px 0 8px">Ocenę każdej odpowiedzi możesz zmienić, klikając ✓ / ✗ obok niej.</div>' : ''}
   ${tableTask(t) ? tableHTML(t, R, shown, ev) : t.ids.map(id => itemHTML(CI[id], R, shown, ev)).join('')}${hasMap ? '</div></div>' : ''}
@@ -1237,8 +1259,10 @@ function tableHTML(t, R, shown, ev) {
   const C = t.ids.map(id => CI[id]), FF = C.map(c => fieldsOf(c)), n = FF[0].length;
   const heads = FF[0].map((f, j) => { const L = [...new Set(FF.map(F => F[j].l || ''))].filter(Boolean); if (L.length < 2) return L[0] || ''; const W = L.map(x => x.split(' ')); let k = 0; while (W.every(w => w[k] && w[k] === W[0][k])) k++; return k ? W[0].slice(0, k).join(' ') + ' ' + W.map(w => w.slice(k).join(' ')).join(' / ') : L.join(' / '); });
   const cols = FF[0].map((f, j) => { if (f.m === 'map' || f.m === 'num') return 'minmax(76px,.55fr)'; const len = Math.max(...FF.map(F => Math.max(...(F[j].k || ['']).map(k => String(k).length)))); return `minmax(110px,${Math.min(2.4, Math.max(.8, len / 14)).toFixed(2)}fr)`; }).join(' ');
+  // długie opisy wierszy: opis nad polami na całą szerokość (zamiast wąskiej kolumny)
+  const wide = Math.max(...C.map(c => rowLabel(c).length)) > 34;
   const rows = C.map((c, r) => { const v = R.ans[c.id], e = ev && ev.items[c.id];
-    return `<div class="ttq">${esc(rowLabel(c))}</div>${FF[r].map((fd, i) => { const st = e && e.st[i]; return `<div class="ttc ${shown && st ? 's-' + st : ''}">${fieldHTML(c, { ...fd, l: '', ph: heads[i] }, i, v && v[i], R, shown, st)}${shown && st && st !== 'ok' && fd.k && fd.k[0] ? `<div class="ttk">${esc(fd.k[0])}</div>` : ''}</div>`; }).join('')}`; }).join('');
+    return `<div class="ttq${wide ? ' ttqw' : ''}">${esc(rowLabel(c))}${c.img ? `<div class="ttimg">${c.img}</div>` : ''}</div>${FF[r].map((fd, i) => { const st = e && e.st[i]; return `<div class="ttc ${shown && st ? 's-' + st : ''}">${fieldHTML(c, { ...fd, l: '', ph: heads[i] }, i, v && v[i], R, shown, st)}${shown && st && st !== 'ok' && fd.k && fd.k[0] ? `<div class="ttk">${esc(fd.k[0])}</div>` : ''}</div>`; }).join('')}`; }).join('');
   const notes = shown ? C.filter(c => c.e || c.u) : [];
   const keys = notes.length ? `<div class="ttkeys">${notes.map(c => `<div class="small"><b>${esc(rowLabel(c))}</b> – ${c.e ? esc(c.e) : ''}${c.u ? ` <span class="ttu">Uwaga: ${esc(c.u)}</span>` : ''}</div>`).join('')}</div>` : '';
   // krótkie nagłówki: „nr na mapie” → „nr”; wspólny początek kilku kolumn (np. „rok wejścia do”) – raz, nad tymi kolumnami
@@ -1246,8 +1270,8 @@ function tableHTML(t, R, shown, ev) {
   const idx = short.map((h, j) => j).filter(j => FF[0][j].m !== 'map');
   let cap = '';
   if (idx.length >= 2) { const W = idx.map(j => short[j].split(' ')); let k = 0; while (W.every(w => w.length > k + 1 && w[k] === W[0][k])) k++;
-    if (k >= 2) { idx.forEach((j, x) => short[j] = W[x].slice(k).join(' ')); const a0 = idx[0] + 2, a1 = idx[idx.length - 1] + 3; if (idx.every((j, x) => !x || j === idx[x - 1] + 1)) cap = `<div class="ttcap" style="grid-column:${a0}/${a1}">${esc(W[0].slice(0, k).join(' '))}:</div>`; else idx.forEach(j => short[j] = heads[j]); } }
-  return `<div class="ttab" style="grid-template-columns:minmax(84px,.8fr) ${cols}">${cap}<div class="tth"></div>${short.map((h, j) => `<div class="tth" title="${esc(heads[j])}">${esc(h)}</div>`).join('')}${rows}</div>${keys}`;
+    if (k >= 2) { idx.forEach((j, x) => short[j] = W[x].slice(k).join(' ')); const a0 = idx[0] + (wide ? 1 : 2), a1 = idx[idx.length - 1] + (wide ? 2 : 3); if (idx.every((j, x) => !x || j === idx[x - 1] + 1)) cap = `<div class="ttcap" style="grid-column:${a0}/${a1}">${esc(W[0].slice(0, k).join(' '))}:</div>`; else idx.forEach(j => short[j] = heads[j]); } }
+  return `<div class="ttab${wide ? ' wide' : ''}" style="grid-template-columns:${wide ? '' : 'minmax(84px,.8fr) '}${cols}">${cap}${wide ? '' : '<div class="tth"></div>'}${short.map((h, j) => `<div class="tth" title="${esc(heads[j])}">${esc(h)}</div>`).join('')}${rows}</div>${keys}`;
 }
 function itemHTML(c, R, shown, ev) {
   if (!c) return '';
@@ -1259,7 +1283,7 @@ function itemHTML(c, R, shown, ev) {
   }
   const F = fieldsOf(c), e = ev && ev.items[c.id];
   return `<div class="it" data-it="${c.id}"><div class="iq">${c.k === 'op' ? esc(qShort(c, F)) : c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.mapimg && !F.some(f => f.m === 'map') ? mapDetHTML('Pokaż mapę') : ''}
-  <div class="flds ${F.length > 1 && F.every(f => ['txt', 'num', 'map', 'set'].includes(f.m)) ? 'multi' : ''}">${F.map((fd, i) => fieldHTML(c, fd, i, v && v[i], R, shown, e && e.st[i])).join('')}</div>
+  <div class="flds ${F.length > 1 && F.every(f => ['txt', 'num', 'map', 'set'].includes(f.m)) ? 'multi' : ''}" ${F.length > 1 && F.length <= 3 && F.every(f => ['txt', 'num', 'map', 'set'].includes(f.m)) ? `style="--fcols:${F.map(f => f.m === 'map' || f.m === 'num' ? 'minmax(80px,.6fr)' : `minmax(130px,${Math.min(2.6, Math.max(.9, String((f.k || [''])[0]).length / 14)).toFixed(2)}fr)`).join(' ')}"` : ''}>${F.map((fd, i) => fieldHTML(c, fd, i, v && v[i], R, shown, e && e.st[i])).join('')}</div>
   ${shown ? `<div class="keyrow"><span class="small muted">Klucz:</span> <b>${keyText(c)}</b></div>${exNotes(c)}` : ''}</div>`;
 }
 const keyText = c => esc(c.a);
@@ -1330,9 +1354,9 @@ function vWynik2(app, t) {
   const sh = t.sid ? sheetById(t.sid) : null;
   const hasOpen = tasksOf(t).some(tk => tk.ids.some(id => (CI[id] || {}).k !== 'mc'));
   app.innerHTML = `<div class="eyebrow">${t.tr ? 'Trening' : 'Wynik testu'} · ${fmtDate(t.date)} · ${Math.floor(t.dur / 60)} min ${t.dur % 60} s</div><h1>${esc(t.title)}</h1>
+  ${t.tr ? '' : simHTML(t)}
   <div class="grid g3 restop"><div class="card"><div class="pts" id="sc"></div><div class="bar" style="margin-top:10px"><i id="scb"></i></div><p class="small" id="thr" style="margin:10px 0 0"></p></div>
   <div class="card" style="grid-column:span 2"><h3>Tematy</h3>${bars(Object.entries(byT).sort((a, b) => a[1].p / a[1].n - b[1].p / b[1].n).map(([k, v]) => [tname(k), pct(v.p, v.n)]), 100, 'c4', '%')}</div></div>
-  ${t.tr ? '' : simHTML(t)}
   ${hasOpen ? `<div class="callout"><b>Odpowiedzi w polach sprawdza aplikacja według klucza.</b> ✓ – dobrze, ≈ – prawie (np. samo nazwisko, inna forma), ✗ – źle. Dopisek przy poprawnym nazwisku liczy się jako błąd, jak u organizatora. Jeśli uznajesz swoją odpowiedź za poprawną, kliknij <b>„Uznaję”</b> – wynik przeliczy się od razu, a ta sama odpowiedź będzie zaliczana zawsze.${window.claude && !GH ? ' <button class="btn sm" id="claude" hidden>Oceń wątpliwe z Claude</button>' : ''}</div>` : ''}
   <div class="row noprint resact"><button class="btn pri" id="toSrs">Błędne do powtórek</button>${sh ? `<button class="btn" id="again">Rozwiąż ponownie</button>` : ''}<a class="btn" href="#testy">Testy</a><span class="small muted" id="okbad"></span></div>
   <h2 class="revh">Przegląd odpowiedzi</h2><div id="rev"></div>
@@ -1566,7 +1590,7 @@ function orgDisp(s, k) { const o = s.org && s.org[k]; if (!o) return '–'; cons
 function seatsOf(n) { const g = {}; for (const x of D.mapa.seats.filter(x => x.n === +n)) (g[x.city] = g[x.city] || []).push(x.org.split(' – ')[0]); return Object.entries(g).map(([c, o]) => `${c} – ${o.join(', ')}`); }
 async function mountMap(el, o = {}) {
   el.innerHTML = '<div class="mapwrap"><p class="small muted" style="padding:20px">Ładowanie mapy…</p></div>';
-  let t; try { t = await mapSvg(); } catch (e) { el.innerHTML = `<img src="${D.mapa.img}" alt="Mapa Europy z numerami państw" style="width:100%;border-radius:8px">`; return null; }
+  let t; try { t = await mapSvg(); } catch (e) { el.innerHTML = '<p class="small muted">Nie udało się wczytać mapy – odśwież stronę.</p>'; return null; }
   el.innerHTML = `${o.views === false ? '' : `<div class="seg mviews">${MVIEWS.map(([k, n]) => `<button data-v="${k}" class="${k === 'all' ? 'on' : ''}">${n}</button>`).join('')}</div>`}<div class="mapwrap">${t}</div>`;
   const svg = $('svg', el); const m = { svg, el };
   // Safari źle skaluje <text> przez transform-box – etykiety centrujemy w kółku i skalujemy rozmiarem czcionki
@@ -1583,7 +1607,7 @@ async function mountMap(el, o = {}) {
   return m;
 }
 document.addEventListener('toggle', e => { const d = e.target; if (!d.classList || !d.classList.contains('mapdet') || !d.open || d.dataset.on) return; d.dataset.on = 1; mountMap($('.mapslot', d)); }, true);
-const mapDetHTML = (label, cls = '') => `<details class="mapdet ${cls}"><summary class="small">${label}</summary><div class="mapslot"></div><p class="small muted" style="margin:6px 0 0">Własna mapa w numeracji organizatora (2025/26). <a href="${D.mapa.img}" target="_blank" rel="noopener">Oryginał z testu</a></p></details>`;
+const mapDetHTML = (label, cls = '') => `<details class="mapdet ${cls}"><summary class="small">${label}</summary><div class="mapslot"></div><p class="small muted" style="margin:6px 0 0">Mapa narysowana w kursie (Natural Earth), numeracja państw jak na mapie organizatora (2025/26).</p></details>`;
 
 function vMapa(app) {
   const M = D.mapa; if (!M) { app.innerHTML = '<div class="empty">Brak mapy.</div>'; return; }
@@ -1707,10 +1731,24 @@ function fcHTML() {
   const lab = i => i === 0 ? 'dziś' : i === 1 ? 'jut.' : new Date(dayStart(now()) + i * DAY).toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' });
   return `<div class="card fcst"><div class="row between"><b>Powtórki w najbliższych 2 tygodniach</b><span class="small muted">wybrany zestaw · bez nowych kart</span></div><div class="fcb">${fc.map((n, i) => `<div title="${lab(i)}: ${n}"><span class="v">${n || ''}</span><i style="height:${Math.round(n / mx * 100)}%"></i><span class="d">${lab(i)}</span></div>`).join('')}</div></div>`;
 }
-function vUstawienia(app) {
+const setTabs = on => `<div class="seg noprint" style="margin:0 0 14px"><a class="${on === 'u' ? 'on' : ''}" href="#ustawienia">Ustawienia</a><a class="${on === 'z' ? 'on' : ''}" href="#ustawienia/zrodla">Źródła</a></div>`;
+function vZrodla(app) {
+  const Z = D.zrodla || {}, L = Z.logo || [], M = Z.mapy || [], F = Z.fakty || [];
+  const lnk = u => /^https?:/.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>` : esc(u || '');
+  const fot = CARDS.filter(c => c.k === 'bc' && c.img && c.l);
+  app.innerHTML = `<h1>Ustawienia</h1>${setTabs('z')}
+  <div class="card"><h3>Loga i znaki organizacji</h3><p class="small muted">Loga pobrane ze stron organizacji (przy każdym data pobrania). Gdy strona organizacji nie udostępnia pliku, źródłem jest Wikimedia Commons – powód podano w uwagach.</p>
+  <div class="zrtab">${L.map(g => `<div class="zr"><img src="media/${esc(g.plik)}" alt=""><div><b>${esc(g.co)}</b><div class="small">Strona: ${lnk(g.strona)}</div><div class="small">Plik: ${lnk(g.plik_zrodlowy)}</div>${g.uwagi ? `<div class="small muted">${esc(g.uwagi)}</div>` : ''}<div class="small muted">pobrano ${esc(g.pobrano)}</div></div></div>`).join('')}</div></div>
+  <div class="card"><h3>Mapy</h3>${M.map(m => `<p class="small"><b>${esc(m.co)}</b><br>${esc(m.zrodlo)} – ${lnk(m.url)}</p>`).join('')}</div>
+  ${fot.length ? `<div class="card"><h3>Fotografie w fiszkach</h3><ul class="small">${fot.map(c => `<li>${esc(String(c.q).replace(/<[^>]+>/g, ''))}: ${c.l}</li>`).join('')}</ul></div>` : ''}
+  <div class="card"><h3>Sprawdzone fakty bieżące</h3><p class="small muted">Stan faktyczny (osoby na stanowiskach, liczby, daty) sprawdzony na stronach rządowych i organizacji międzynarodowych. Data to dzień sprawdzenia.</p>
+  <div class="zrf">${F.slice().reverse().map(f => `<div class="small"><span class="mono muted">${esc(f.data)}</span> ${esc(f.fakt)}<br>${String(f.url || '').split(/\s*;\s*/).map(lnk).join(' · ')}</div>`).join('')}</div></div>`;
+}
+function vUstawienia(app, p) {
+  if (p === 'zrodla') return vZrodla(app);
   const ex = nextExam(now()), target = ex === examDates().okr ? 1 : 2, pn = planNew(c => lvlRank[c.lvl] <= target);
   const v = S.settings.newPerDay, ret = S.settings.ret || .9;
-  app.innerHTML = `<h1>Ustawienia</h1><div class="card"><h3>Wygląd</h3><p class="small">Kurs ma nową grafikę („Błękit ONZ”). Poprzednią („akt praw”) możesz przywrócić w każdej chwili – treść i postęp są te same.</p><div class="seg" id="skin"><button data-s="onz">Nowa grafika</button><button data-s="old">Stara grafika</button></div></div><div class="card"><h3>Fiszki</h3>
+  app.innerHTML = `<h1>Ustawienia</h1>${setTabs('u')}<div class="card"><h3>Wygląd</h3><p class="small">Kurs ma nową grafikę („Błękit ONZ”). Poprzednią („akt praw”) możesz przywrócić w każdej chwili – treść i postęp są te same.</p><div class="seg" id="skin"><button data-s="onz">Nowa grafika</button><button data-s="old">Stara grafika</button></div></div><div class="card"><h3>Fiszki</h3>
   <div class="grid g2"><label><span class="small muted">Nowe karty dziennie</span><select id="npm"><option value="auto" ${v === 'auto' ? 'selected' : ''}>automatycznie – tyle, żeby zdążyć przed etapem (teraz ${newLimit()})</option><option value="n" ${v !== 'auto' ? 'selected' : ''}>stała liczba</option></select></label>
   <label><span class="small muted">Stała liczba</span><input type="number" id="npd" min="5" max="300" value="${v === 'auto' ? pn.per : v}" ${v === 'auto' ? 'disabled' : ''}></label>
   ${srsModeHTML()}</div>
@@ -1735,7 +1773,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261216t')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261217a')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
