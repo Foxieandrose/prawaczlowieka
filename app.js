@@ -54,7 +54,7 @@ function load() { try { const s = JSON.parse(localStorage.getItem(LS)); if (s &&
 let S = load();
 function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
 const NSH = 6;
-const SY = { db: null, uid: null, dirty: new Set(), timer: null, busy: false };
+const SY = { db: null, uid: null, dirty: new Set(), timer: null, busy: false, state: 'pending' };   // state: pending → on / off
 function shard(id) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % NSH; }
 const cver = v => Math.max(v.last || 0, v.cap || 0);
 function touch(name) { SY.dirty.add(name); if (!SY.db) return; clearTimeout(SY.timer); SY.timer = setTimeout(flush, 2500); }
@@ -74,14 +74,17 @@ async function flush() {
   SY.busy = false;
   if (SY.dirty.size) { clearTimeout(SY.timer); SY.timer = setTimeout(flush, 4000); }
 }
-function setSync(on) { const el = $('#sync'); if (!el) return; el.classList.toggle('on', !!on); el.title = on ? 'Postęp zapisuje się na Twoim koncie (synchronizacja)' : 'Postęp zapisany tylko na tym urządzeniu'; }
+function setSync(on, final) {
+  const prev = SY.state; if (on) SY.state = 'on'; else if (final) SY.state = 'off';
+  if (prev !== SY.state) softRender();   // komunikat o kopii i tekst w ustawieniach zależą od stanu synchronizacji
+  const el = $('#sync'); if (!el) return; el.classList.toggle('on', !!on); el.title = on ? 'Postęp zapisuje się na Twoim koncie (synchronizacja)' : 'Postęp zapisany tylko na tym urządzeniu'; }
 async function syncInit() {
   setSync(false);
-  if (!window.claude || typeof window.claude.use !== 'function') return;
+  if (!window.claude || typeof window.claude.use !== 'function') { setSync(false, true); return; }
   try {
     const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
-    if (!db || !user) return;
-    const uid = await user.id(); if (!uid) return;
+    if (!db || !user) { setSync(false, true); return; }
+    const uid = await user.id(); if (!uid) { setSync(false, true); return; }
     SY.db = db; SY.uid = uid; setSync(true);
     const err = () => setSync(false);
     for (let i = 0; i < NSH; i++) {
@@ -108,11 +111,11 @@ async function syncInit() {
       if ((m.upd || 0) > (S.upd || 0)) { if (m.settings) { S.settings = { ...S.settings, ...m.settings }; migSettings(); } if (m.day && m.day.date >= S.day.date) S.day = m.day; S.upd = m.upd; ch = true; }
       if (ch) { persist(); softRender(); }
     }, err);
-  } catch (e) { setSync(false); }
+  } catch (e) { setSync(false, true); }
 }
 let softT = null;
 // odświeżenie po synchronizacji tylko w widokach „do oglądania” – nigdy w trakcie treningu, testu, sesji czy przeglądu wyniku
-const SOFT_OK = ['', 'fiszki', 'testy', 'lekcje', 'analiza', 'arkusze', 'wiecej'];
+const SOFT_OK = ['', 'fiszki', 'testy', 'lekcje', 'analiza', 'arkusze', 'wiecej', 'ustawienia'];
 function softRender() { clearTimeout(softT); softT = setTimeout(() => { const r = location.hash.slice(1).split('-')[0]; if (!RUN && !SESS && !QZ && !TRN && SOFT_OK.includes(r)) route(); }, 500); }
 
 /* ---------- powtórki: FSRS-4.5 (jak w Anki), z przeniesieniem starych „pudełek” ---------- */
@@ -364,7 +367,7 @@ function weakTopics() {
   }).sort((x, y) => y.pri - x.pri);
 }
 function backupHTML() {
-  if (SY.db) return '';
+  if (SY.db || SY.state !== 'off') return '';   // komunikat tylko gdy wiadomo, że synchronizacji nie ma (np. wersja z GitHuba)
   const seen = Object.keys(S.cards).length + S.tests.length; if (seen < 20) return '';
   const d = S.lastExport ? Math.floor((now() - S.lastExport) / DAY) : null; if (d !== null && d < 7) return '';
   return `<div class="callout noprint" style="margin-top:16px"><b>Postęp jest zapisany tylko w tej przeglądarce.</b> ${d === null ? 'Nie masz jeszcze kopii.' : `Ostatnia kopia: ${d} dni temu.`} Pobierz kopię raz w tygodniu – przyda się, gdy przeglądarka wyczyści dane (np. Safari po kilku dniach bez wizyty) albo zechcesz uczyć się na innym urządzeniu. <a href="#ustawienia">Ustawienia → Pobierz kopię</a>${GH ? ' · na telefonie dodaj kurs do ekranu początkowego – wtedy dane są bezpieczniejsze i kurs działa offline.' : ''}</div>`;
@@ -1754,7 +1757,7 @@ function vUstawienia(app, p) {
   ${srsModeHTML()}</div>
   <p class="small muted">Do etapu ${target === 1 ? 'okręgowego' : 'centralnego'}: ${Math.max(0, daysTo(ex))} dni. Nieprzerobionych kart z tego zakresu: ${pn.fresh} – żeby skończyć 4 dni przed etapem, potrzeba ok. ${pn.per} nowych dziennie. Odstępy liczy FSRS: wyższa skuteczność = krótsze odstępy i więcej powtórek.</p>
   <button class="btn pri" id="sv">Zapisz</button></div>
-  <div class="card"><h3>Kopia postępu</h3><p class="small">Postęp ${SY.db ? 'synchronizuje się z Twoim kontem Claude' : 'jest zapisany tylko w tej przeglądarce'}. Możesz zapisać go do pliku i wczytać na innym urządzeniu.</p><div class="row"><button class="btn" id="ex">Pobierz kopię</button><label class="btn">Wczytaj kopię<input type="file" id="im" accept=".json" hidden></label><button class="btn red" id="rs">Wyczyść postęp</button></div></div>`;
+  <div class="card"><h3>Kopia postępu</h3><p class="small">Postęp ${SY.db ? 'synchronizuje się z Twoim kontem Claude – jest ten sam na każdym urządzeniu, na którym otwierasz kurs w Claude' : SY.state === 'pending' ? 'łączy się z Twoim kontem Claude…' : 'jest zapisany tylko w tej przeglądarce'}. Możesz zapisać go do pliku i wczytać na innym urządzeniu.</p><div class="row"><button class="btn" id="ex">Pobierz kopię</button><label class="btn">Wczytaj kopię<input type="file" id="im" accept=".json" hidden></label><button class="btn red" id="rs">Wyczyść postęp</button></div></div>`;
   $('#npm').onchange = () => { $('#npd').disabled = $('#npm').value === 'auto'; };
   $('#sv').onclick = () => { S.settings.newPerDay = $('#npm').value === 'auto' ? 'auto' : Math.max(5, Math.min(300, +$('#npd').value || 40)); save(); touch('meta'); toast('Zapisano'); vUstawienia(app); };
   $('#ex').onclick = async () => { S.lastExport = now(); persist(); const blob = new Blob([JSON.stringify(S)], { type: 'application/json' }); const name = `owpc-postep-${new Date().toISOString().slice(0, 10)}.json`; try { const dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; if (dl) { await dl.save({ filename: name, data: blob }); return; } } catch (e) {} const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); };
