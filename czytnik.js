@@ -310,7 +310,7 @@
   }
   const move = (from, to) => { while (from.firstChild) to.appendChild(from.firstChild); return to; };
   function convertTable(t, opts) {
-    const d = tableData(t); if (!d) return wideTable(t);
+    const d = tableData(t); if (!d || opts.cards === false) return wideTable(t, d);
     if (d.n > 3) return wideTable(t, d);
     const col = k => { const a = d.rows.map(r => T(r[k])); return { a, avg: a.reduce((x, s) => x + s.length, 0) / a.length, mx: Math.max(...a.map(s => s.length)), dates: a.filter(s => isDate(s, k > 0 && !DATE_H.test(d.head[k] || ''))).length }; };
     const timeCol = c => (c.dates >= c.a.length * .7 && c.avg <= 26);

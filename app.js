@@ -531,7 +531,7 @@ function vLekcja(app, id) {
     <div class="row noprint" style="margin:24px 0"><button class="btn ${S.lessons[l.id] ? '' : 'pri'}" id="done">${S.lessons[l.id] ? '✓ Przeczytane' : 'Oznacz jako przeczytane'}</button></div>
     <div class="grid g2 noprint">${prev ? `<a class="tile" href="#lekcja-${prev.id}"><span>← poprzednia</span><b>${esc(prev.title)}</b></a>` : '<span></span>'}${next ? `<a class="tile" href="#lekcja-${next.id}" style="text-align:right"><span>następna →</span><b>${esc(next.title)}</b></a>` : ''}</div>
   </div>`;
-  if (window.Czytnik) Czytnik.enhance($('#lmd'), { ns: LS, id: l.id, accent: 'var(--un)', quiz: t => (D.lc || []).filter(c => { const s = c.src || ''; return s.startsWith('Lekcja ' + l.id + ' ') && (s.endsWith(' – ' + t) || s.endsWith(' · ' + t)); }).map(c => ({ q: c.q, a: c.a, e: c.e })) });
+  if (window.Czytnik) Czytnik.enhance($('#lmd'), { ns: LS, id: l.id, accent: 'var(--un)', cards: false, quiz: t => (D.lc || []).filter(c => { const s = c.src || ''; return s.startsWith('Lekcja ' + l.id + ' ') && (s.endsWith(' – ' + t) || s.endsWith(' · ' + t)); }).map(c => ({ q: c.q, a: c.a, e: c.e })) });
   $('#tSc').onclick = () => { const s = $('#lsc'); s.hidden = !s.hidden; $('#lmd').hidden = !s.hidden ? true : false; $('#tSc').textContent = s.hidden ? 'Pokaż ściągę' : 'Pokaż lekcję'; };
   $('#pr').onclick = () => downloadPdf(l.id, l.title);
   $('#done').onclick = () => { if (S.lessons[l.id]) delete S.lessons[l.id]; else S.lessons[l.id] = now(); save(); vLekcja(app, id); };
@@ -1776,7 +1776,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261218a')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261218b')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
