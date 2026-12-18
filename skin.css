@@ -222,7 +222,7 @@ html .ttab .ttc.s-ok input,html .ttab .ttc.s-bad input,html .ttab .ttc.s-near in
 html .ttab .ttc.s-ok input{border-color:var(--ok);background:var(--okbg)}
 html .ttab .ttc.s-bad input,html .ttab .ttc.s-empty input{border-color:var(--bad);background:var(--badbg)}
 html .ttab .ttc.s-near input{border-color:var(--warn);background:var(--warnbg)}
-html .ttab .ttk{font:600 12px/1.25 var(--sans);color:var(--ok);margin:3px 0 0 4px;overflow-wrap:anywhere}
+html .ttab .ttk{font:600 12px/1.25 var(--sans);color:var(--ok);margin:3px 0 0 4px;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto}
 html .ttab .ttk::before{content:"✓ "}
 /* odpowiedź po sprawdzeniu – tekst (zawija się, widać całość), wygląda jak pole */
 html .fld .fv{flex:1;min-width:0;display:flex;align-items:center;font-size:16px;line-height:1.3;padding:9px 11px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);overflow-wrap:anywhere;white-space:normal}
