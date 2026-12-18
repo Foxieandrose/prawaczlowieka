@@ -322,7 +322,7 @@ function vHome(app) {
     <div class="card kpi"><div class="n">${st.due}</div><div class="l">kart do powtórki dziś</div></div>
     <div class="card kpi"><div class="n">${st.seen}<span class="small muted"> / ${st.total}</span></div><div class="l">kart przerobionych ${okrPhase ? '(zakres okręgowy)' : ''}</div><div class="bar" style="margin-top:8px"><i style="width:${pct(st.seen, st.total)}%"></i></div></div>
     <div class="card kpi"><div class="n">${st.mast}</div><div class="l">kart opanowanych (odstęp ≥ 14 dni)</div></div>
-    <div class="card kpi"><div class="n">${lessonsDone}<span class="small muted"> / ${D.lessons.length}</span></div><div class="l">lekcji przeczytanych</div></div>
+    <div class="card kpi"><div class="n">${lessonsDone}<span class="small muted"> / ${D.lessons.filter(l => !l.hidden).length}</span></div><div class="l">lekcji przeczytanych</div></div>
   </div>
   ${runBanner()}
   ${backupHTML()}
@@ -332,7 +332,7 @@ function vHome(app) {
   <h2>Na skróty</h2>
   <div class="grid g3">
     <a class="tile" href="#schematy"><b>Schematy pytań</b><span>co się powtarza w arkuszach 2013–2025: ${D.schemy ? D.schemy.sch.length : ''} schematów, ściąga z kluczem i test z każdego</span></a>
-    <a class="tile" href="#lekcje"><b>Lekcje i ściągi</b><span>${D.lessons.length} lekcji według działów I–III programu i programu zmiennego (KPP UE)</span></a>
+    <a class="tile" href="#lekcje"><b>Lekcje i ściągi</b><span>${D.lessons.filter(l => !l.hidden).length} lekcji według działów I–III programu i programu zmiennego (KPP UE)</span></a>
     <a class="tile" href="#fiszki"><b>Fiszki z arkuszy</b><span>${CARDS.length} kart: pytanie z odpowiedziami na froncie, klucz i wyjaśnienie na odwrocie</span></a>
     <a class="tile" href="#testy"><b>Generator testów</b><span>szkolny, okręgowy cz. I i II, centralny cz. I i II, quiz finałowy na czas</span></a>
     <a class="tile" href="#testy"><b>Arkusze archiwalne</b><span>wszystkie ${allSheets().filter(s => s.part !== 'aut').length} testy organizatora z lat 2013–2025 do rozwiązania na ekranie, z zegarem i kluczem</span></a>
@@ -380,7 +380,7 @@ function todayHTML() {
   const wk = weakTopics(), top = wk.slice(0, 2), today = dayStart(t0);
   const did = k => S.tests.some(x => x.date >= today && (k === 'mini' ? /^Mini-test/.test(x.title) : x.kind === k));
   const lastOf = k => { const L = S.tests.filter(x => x.kind === k); return L.length ? Math.floor((today - dayStart(L[L.length - 1].date)) / DAY) : null; };
-  const L = D.lessons.filter(l => (l.t || []).includes(top[0] && top[0].t)).sort((a, b) => (S.lessons[a.id] || 0) - (S.lessons[b.id] || 0))[0];
+  const L = D.lessons.filter(l => !l.hidden && (l.t || []).includes(top[0] && top[0].t)).sort((a, b) => (S.lessons[a.id] || 0) - (S.lessons[b.id] || 0))[0];
   const items = [];
   items.push({ ok: st.due === 0 && leftNew === 0, h: `Fiszki: ${st.due} ${plural(st.due, 'powtórka', 'powtórki', 'powtórek')} + do ${leftNew} nowych`, d: `ok. ${Math.max(5, Math.round((st.due + leftNew) * 9 / 60))} min · najpierw zakres ${target === 1 ? 'okręgowy' : 'centralny'}`, a: `<a class="btn sm pri" href="#sesja">Zacznij</a>` });
   if (top.length) items.push({ ok: did('mini'), h: `Mini-test z najsłabszych tematów: ${top.map(x => tname(x.t)).join(' + ')}`, d: '15 pytań (testowe i otwarte) · 15 min', a: `<button class="btn sm" id="miniT">Zacznij</button>` });
@@ -505,7 +505,7 @@ function topicMastery() {
 const GRP = { I: 'Dział I – stopień szkolny (i dalej)', II: 'Dział II – stopień okręgowy', III: 'Dział III – stopień centralny', Z: 'Program zmienny – Karta praw podstawowych UE', A: 'Aktualności i strategia' };
 function vLekcje(app) {
   const groups = {};
-  for (const l of D.lessons) (groups[l.grp] || (groups[l.grp] = [])).push(l);
+  for (const l of D.lessons) if (!l.hidden) (groups[l.grp] || (groups[l.grp] = [])).push(l);
   app.innerHTML = `<div class="eyebrow">Moduł merytoryczny</div><h1>Lekcje i ściągi</h1>
   <p class="lead">Lekcje według stałego programu (działy I–III) i programu zmiennego. Każda kończy się ściągą do druku i przyciskami do fiszek i testu z tematu.</p>
   <a class="tile" href="#schematy" style="margin:6px 0 14px"><b>Zacznij od schematów pytań</b><span>${D.schemy ? D.schemy.sch.length : ''} powtarzających się typów pytań z 13 lat arkuszy – ściąga z kluczem i test z każdego. Lekcje to teoria do tych schematów.</span></a>
@@ -519,12 +519,13 @@ function vLekcja(app, id) {
   const i = D.lessons.findIndex(l => l.id === id); const l = D.lessons[i];
   if (!l) { app.innerHTML = '<div class="empty">Nie ma takiej lekcji.</div>'; return; }
   const n = l.pool ? CARDS.filter(c => c.pool === l.pool).length : CARDS.filter(c => l.t.includes(c.t)).length;
-  const prev = D.lessons[i - 1], next = D.lessons[i + 1];
+  const VIS = D.lessons.filter(x => !x.hidden), vi = VIS.indexOf(l.hidden ? (D.lessons.find(x => x.id === l.alt) || l) : l); const prev = VIS[vi - 1], next = VIS[vi + 1];
   app.innerHTML = `<div class="lesson">
     <div class="small noprint"><a href="#lekcje">← Lekcje</a></div>
     <div class="eyebrow" style="margin-top:12px">${esc(GRP[l.grp] || '')} · program: ${esc(l.prog)}</div>
     <h1>${esc(l.title)}</h1>
     ${l.lead ? `<p class="lead">${esc(l.lead)}</p>` : ''}
+    ${l.alt ? `<div class="noprint" style="margin:2px 0 10px"><a class="btn sm" href="#lekcja-${l.alt}">⇄ ${esc(l.altl || 'Druga wersja lekcji')}</a></div>` : ''}
     <div class="row noprint" style="margin:6px 0 18px"><button class="btn sm" id="tSc">Pokaż ściągę</button><button class="btn sm" id="pr">Ściąga PDF</button><a class="btn sm" href="${l.pool ? '#sesja-p-' + l.pool : '#sesja-t-' + l.t.join('-')}">${l.pool ? 'Fiszki: pytania autorskie' : 'Fiszki z tematu'} (${n})</a><button class="btn sm" id="tst">Test z tematu</button>${l.pool ? '' : `<a class="btn sm" href="#trening-t-${l.t.join('-')}">Trening z tematu (odpowiedzi od razu)</a>`}</div>
     <div id="lsc" class="sheet" hidden>${l.sc || '<p>Brak ściągi.</p>'}</div>
     <div class="md" id="lmd">${l.h}</div>
@@ -1719,7 +1720,7 @@ function vSzukaj(app) {
   const run = () => {
     const q = fold($('#q').value.trim()); if (q.length < 2) { $('#sr').innerHTML = ''; return; }
     const ws = q.split(/\s+/);
-    const les = D.lessons.filter(l => ws.every(w => fold(l.title + ' ' + l.h).includes(w))).slice(0, 8);
+    const les = D.lessons.filter(l => !l.hidden && ws.every(w => fold(l.title + ' ' + l.h).includes(w))).slice(0, 8);
     const hits = IDX.filter(([t]) => ws.every(w => t.includes(w))).slice(0, 80).map(x => x[1]);
     $('#sr').innerHTML = (les.length ? `<h3>Lekcje</h3><div class="lst">${les.map(l => `<a href="#lekcja-${l.id}"><b>${esc(l.title)}</b></a>`).join('')}</div>` : '') + `<h3>Fiszki (${hits.length}${hits.length === 80 ? '+' : ''})</h3>` + hits.map(c => `<details class="card"><summary>${c.q.replace(/<img[^>]*>/g, '[obraz]')}</summary><div style="margin-top:8px">${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.k === 'mc' ? c.o.map((o, i) => `<div class="${c.ans.includes(LET[i]) ? 'chip ok' : 'chip'}" style="white-space:normal">${LET[i]}) ${o}</div>`).join('') : `<div class="ans">${esc(c.a)}</div>`}${exBox(c)}${uBox(c)}<div class="src">${esc(c.src || POOLS[c.pool].n)}</div></div></details>`).join('');
   };
@@ -1776,7 +1777,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261218e')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261218f')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
