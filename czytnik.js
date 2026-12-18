@@ -362,7 +362,27 @@
     const hr = t.tHead && t.tHead.rows[0];
     if (hr && hr.cells.length > 1 && T(hr.cells[0]) && [...hr.cells].slice(1).every(c => !T(c))) { hr.cells[0].colSpan = hr.cells.length; [...hr.cells].slice(1).forEach(c => c.remove()); hr.classList.add('cz-th1'); }
     const rows = [...t.querySelectorAll(':scope > tbody > tr, :scope > tr')];
+    // pierwsza kolumna jako etykieta (krótka) – pogrubiona; długa treść w pierwszej kolumnie – zwykła czcionka, szerokość z treści
+    const firsts = rows.map(r => r.children[0]).filter(c => c && c.tagName === 'TD').map(c => T(c).length);
+    if (firsts.length && firsts.reduce((a, b) => a + b, 0) / firsts.length <= 40) t.classList.add('cz-tlab');
+    // 3+ kolumny: szerokości według średniej długości treści w kolumnie (nie według najdłuższej komórki)
+    const body = rows.filter(r => [...r.children].some(c => c.tagName === 'TD'));
+    const nc = Math.max(0, ...body.map(r => r.children.length));
+    if (nc >= 3 && body.length >= 2 && !t.querySelector('colgroup') && body.every(r => r.children.length === nc)) {
+      const avg = Array.from({ length: nc }, (_, i) => body.reduce((a, r) => a + T(r.children[i]).length, 0) / body.length);
+      const wd = Array.from({ length: nc }, (_, i) => Math.max(...body.map(r => Math.max(0, ...T(r.children[i]).split(' ').map(x => x.length)))));
+      const wt = avg.map((a, i) => Math.max(Math.pow(Math.max(a, 3), 0.9), wd[i] * 0.5));
+      t.style.setProperty('--cz-nc', nc);
+      const sum = wt.reduce((a, b) => a + b, 0);
+      const cg = mk('colgroup'); wt.forEach(x => { const c = mk('col'); c.style.width = (100 * x / sum).toFixed(1) + '%'; cg.appendChild(c); }); t.prepend(cg);
+    }
     rows.forEach(r => { const cells = [...r.children]; if (cells.length < 2 || cells.every(c => c.tagName === 'TH')) return; cells.slice(1).forEach(c => { if (c.tagName === 'TD' && T(c)) c.classList.add('cz-ans'); }); cells[0].querySelectorAll('strong,b').forEach(s => s.classList.add('cz-nomask')); });
+    // 4+ kolumny: na telefonie każdy wiersz jako karta, nazwa kolumny nad wartością (CSS: table.cz-stk)
+    const hc = hr && !hr.classList.contains('cz-th1') ? [...hr.cells] : null;
+    if (hc && nc >= 4 && hc.length === nc && hc.every(c => c.colSpan === 1) && body.length && body.every(r => r.children.length === nc && [...r.children].every(c => c.colSpan === 1))) {
+      t.classList.add('cz-stk');
+      body.forEach(r => [...r.children].forEach((c, i) => { if (i > 0 && T(hc[i])) c.setAttribute('data-h', T(hc[i])); if (i > 0 && !T(c) && !c.querySelector('img')) c.classList.add('cz-empty'); }));
+    }
   }
 
   /* --- podział na części --- */

@@ -1202,7 +1202,7 @@ function vTest(app) {
   const T = R.tasks, N = T.length;
   const mcOnly = T.every(t => t.ids.length === 1 && (CI[t.ids[0]] || {}).k === 'mc');
   const navCls = i => { const f = filled(T[i], R.ans); return `pgn ${i === R.pi && !R.all ? 'cur' : ''} ${f === 2 ? 'full' : f === 1 ? 'part' : ''} ${R.tr && R.chk[i] ? 'chk' : ''}`; };
-  app.innerHTML = `<div class="sticky noprint runbar"><div class="row between"><span class="rtitle"><b>${esc(R.title)}</b>${R.tr ? ' <span class="pill">trening</span>' : ''}</span><span class="row"><span class="timer" id="tm"></span><button class="btn sm" id="rv">Przegląd</button><button class="btn pri sm" id="fin">${R.tr ? 'Zakończ' : 'Oddaj test'}</button></span></div>
+  app.innerHTML = `<div class="sticky noprint runbar"><div class="row between"><span class="rtitle"><b>${esc(R.title)}</b>${R.tr && !/trening/i.test(R.title) ? ' <span class="pill">trening</span>' : ''}</span><span class="row"><span class="timer" id="tm"></span><button class="btn sm" id="rv">Przegląd</button><button class="btn pri sm" id="fin">${R.tr ? 'Zakończ' : 'Oddaj test'}</button></span></div>
   <div class="pgnav" id="pgnav">${T.map((t, i) => `<button class="${navCls(i)}" data-pg="${i}" title="Zadanie ${esc(t.no)}">${esc(t.no)}</button>`).join('')}</div></div>
   <div id="tk"></div>
   <div class="row between noprint pgfoot"><span class="row"><button class="btn" id="prev">← Poprzednie</button><button class="btn pri" id="next">Następne →</button></span><label class="ck small"><input type="checkbox" id="pgall" ${R.all ? 'checked' : ''}> wszystkie zadania na jednej stronie</label></div>`;
