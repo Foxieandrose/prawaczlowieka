@@ -228,10 +228,10 @@ function buildCards() {
   }
   if (D.mapa) {
     for (const s of D.mapa.states) {
-      C.push({ id: 'M-N' + s.n, k: 'bc', pool: 'map', lvl: 'okr', t: 'MAP', q: `${s.n > 46 ? 'Mapa kursu' : 'Mapa olimpijska'}: które państwo ma nr ${s.n}? Podaj nazwę i stolicę.`, a: `${s.name} – ${s.cap}`, e: accLine(s), mapimg: 1 });
+      C.push({ id: 'M-N' + s.n, k: 'bc', pool: 'map', lvl: 'okr', t: 'MAP', q: `Państwo nr ${s.n} (${s.n > 46 ? 'mapa kursu' : 'mapa olimpijska'}) – podaj nazwę i stolicę.`, a: `${s.name} – ${s.cap}`, e: accLine(s), mapimg: 1 });
       C.push({ id: 'M-S' + s.n, k: 'bc', pool: 'map', lvl: 'okr', t: 'MAP', q: `${s.name}: numer na mapie, stolica, rok wejścia do NATO i do Wspólnot/UE?`, a: `nr ${s.n}; ${s.cap}; NATO: ${s.nato || 'nie należy'}; UE: ${s.ue || (s.cand ? 'kandydat' : 'nie należy')}`, e: s.note || '', mapimg: 1 });
     }
-    D.mapa.seats.forEach((s, i) => C.push({ id: 'M-X' + (i + 1), k: 'bc', pool: 'map', lvl: 'okr', t: 'MAP', q: `Siedziba: ${s.org} – miasto, państwo i nr na mapie?`, a: `${s.city}; ${(D.mapa.states.find(x => x.n === s.n) || {}).name || ''} (nr ${s.n})`, e: '' }));
+    D.mapa.seats.forEach((s, i) => C.push({ id: 'M-X' + (i + 1), k: 'bc', pool: 'map', lvl: 'okr', t: 'MAP', q: `${s.org.replace(/ – /g, ': ')} – w jakim mieście ma siedzibę? Podaj też państwo i jego numer na mapie.`, a: `${s.city}; ${(D.mapa.states.find(x => x.n === s.n) || {}).name || ''} (nr ${s.n})`, e: '' }));
   }
   // pola odpowiedzi kart mapy (interaktywne testy)
   if (D.mapa) for (const c of C) {
@@ -828,6 +828,8 @@ function taskIndex() {
   return TASKX = [...m.values()];
 }
 // zadania otwarte: ten sam układ zadań (typ, temat, punktacja) co w wylosowanym arkuszu, ale całe zadania z innych lat i autorskie
+// zadanie z tekstem z lukami: luki w tekście odpowiadają polom, więc nie wolno go przycinać
+function gapTask(t) { const x = (D.tasks || []).find(z => z.sid === t.sid && String(z.no) === String(t.no)); return !!(x && /class="gap"/.test(x.tx || '')); }
 function openSkeleton(stage, years) {
   const yr = pick(years, 1)[0], sid = yr + '_' + stage, T = taskIndex(), seen = usedInTests();
   const tpl = T.filter(t => t.sid === sid);
@@ -844,17 +846,18 @@ function openSkeleton(stage, years) {
     const tk = cand.length ? wpick(cand, cand.map(t => (t.st === 'aut' ? 2.5 : 1) * (t.t === t0.t ? 2 : 1) * (t.y >= 2020 ? 1.5 : 1) * (t.ids.length >= Math.min(6, want) ? 2 : .5) * (.3 + fresh(t)))) : t0;
     usedT.add(tk.k);
     const n = Math.max(t0.ty === 'chron' ? 1 : 2, Math.min(tk.ids.length, want));
-    let ids = tk.ids; if (ids.length > n) { const keep = new Set(pick(ids, n)); ids = ids.filter(i => keep.has(i)); }
+    let ids = tk.ids; if (ids.length > n && !gapTask(tk)) { const keep = new Set(pick(ids, n)); ids = ids.filter(i => keep.has(i)); }
     k++; const g = `Zadanie ${k}. ${tk.tt}`; ids.forEach(id => items.push({ id, pts: 1, g }));
   }
   // dopełnienie do punktacji arkusza (zadania częstych typów)
   const goal = tpl.filter(t => t.ty !== 'mapa' && t.ty !== 'wyp').reduce((a, t) => a + Math.max(1, Math.round(t.pts || t.ids.length)), 0);
   for (let guard = 0; items.length < goal - 1 && guard < 6; guard++) {
     const cand = T.filter(t => ['gen', 'kom', 'skroty', 'liczby', 'def', 'dok'].includes(t.ty) && t.sid !== sid && okPool(t) && !usedT.has(t.k) && t.t !== 'KPP' && t.ids.length >= 2);
-    if (!cand.length) break; const tk = wpick(cand, cand.map(t => (t.st === 'aut' ? 2 : 1) * (t.y >= 2020 ? 1.5 : 1))); usedT.add(tk.k);
-    const ids = tk.ids.slice(0, Math.min(tk.ids.length, goal - items.length)); k++; const g = `Zadanie ${k}. ${tk.tt}`; ids.forEach(id => items.push({ id, pts: 1, g }));
+    const cand2 = cand.filter(t => !gapTask(t) || t.ids.length <= goal - items.length);
+    if (!cand2.length) break; const tk = wpick(cand2, cand2.map(t => (t.st === 'aut' ? 2 : 1) * (t.y >= 2020 ? 1.5 : 1))); usedT.add(tk.k);
+    const ids = gapTask(tk) ? tk.ids : tk.ids.slice(0, Math.min(tk.ids.length, goal - items.length)); k++; const g = `Zadanie ${k}. ${tk.tt}`; ids.forEach(id => items.push({ id, pts: 1, g }));
   }
-  if (mapPts) { const rows = mapRowsB(Math.max(6, mapPts)); const g = stage === 'ctr1' ? 'Część I – praca z mapą' : 'Część B – praca z mapą'; rows.forEach(r => r.g = g); return { items: stage === 'ctr1' ? [...rows, ...items] : [...items, ...rows], yr }; }
+  if (mapPts) { const rows = mapRowsB(Math.max(8, mapPts)); rows.forEach(r => { r.g = stage === 'ctr1' ? r.sub.replace('Część B.', 'Część I.') : r.sub; delete r.sub; }); return { items: stage === 'ctr1' ? [...rows, ...items] : [...items, ...rows], yr }; }
   return { items, yr };
 }
 function mapRowsB(n) {
@@ -862,9 +865,18 @@ function mapRowsB(n) {
   const st = D.mapa.states.filter(s => s.n !== 41 && s.n !== 8 && s.n <= 46);
   const seats = D.mapa.seats.map((x, i) => ({ ...x, i })).filter(x => x.n && x.n <= 46);
   const aut = CARDS.filter(c => c.k === 'op' && c.st === 'aut' && c.ty === 'mapa' && c.lvl !== 'ctr');
-  const N = n, nA = Math.min(aut.length, Math.round(n * .35)); n -= nA;
-  const nS = Math.round(n * .4);
-  return [...pick(aut, nA).map(c => ({ id: c.id, pts: 1 })), ...pick(seats, nS).map(x => ({ id: 'M-X' + (x.i + 1), pts: 1 })), ...pick(st.filter(s => s.nato || s.ue), Math.ceil((n - nS) * .7)).map(s => ({ id: 'M-S' + s.n, pts: 1 })), ...pick(st, n - nS - Math.ceil((n - nS) * .7)).map(s => ({ id: 'M-N' + s.n, pts: 1 }))].slice(0, N);
+  const shape = c => (c.f || []).map(f => f.l).join('|');
+  const autSeat = aut.filter(c => shape(c) === 'miasto|państwo|nr na mapie'), autDesc = aut.filter(c => shape(c) === 'nr na mapie|państwo|stolica');
+  // podzadania jak w arkuszu (9.1, 9.2…): w każdym te same kolumny w tej samej kolejności
+  const nSeat = Math.max(2, Math.round(n * .3)), nDesc = Math.max(2, Math.round(n * .25)), nNato = Math.max(2, Math.round(n * .25)), nNum = Math.max(2, n - nSeat - nDesc - nNato);
+  const kA = Math.min(autSeat.length, Math.ceil(nSeat / 2));
+  const G = ['Część B.1 – siedziby instytucji: miasto, państwo, nr na mapie', 'Część B.2 – państwa z opisu: nr na mapie, nazwa, stolica', 'Część B.3 – nr na mapie, stolica, rok wejścia do NATO i do Wspólnot/UE', 'Część B.4 – państwa o podanych numerach: nazwa i stolica'];
+  const seatRows = [...pick(autSeat, kA).map(c => ({ id: c.id })), ...pick(seats, nSeat - kA).map(x => ({ id: 'M-X' + (x.i + 1) }))];
+  const descRows = pick(autDesc, nDesc).map(c => ({ id: c.id }));
+  const natoS = pick(st.filter(s => s.nato || s.ue), nNato), used = new Set(natoS.map(s => s.n));
+  const natoRows = natoS.map(s => ({ id: 'M-S' + s.n }));
+  const numRows = pick(st.filter(s => !used.has(s.n)), nNum).map(s => ({ id: 'M-N' + s.n }));
+  return [[seatRows, G[0]], [descRows, G[1]], [natoRows, G[2]], [numRows, G[3]]].flatMap(([rows, g]) => rows.length >= 2 ? rows.map(r => ({ ...r, pts: 1, sub: g })) : []);
 }
 function poolBy(fn) { return CARDS.filter(fn); }
 /* ---------- tryb treningowy: ten sam silnik co testy (zadanie → „Sprawdź”), bez ocen fiszek ---------- */
@@ -1051,7 +1063,7 @@ function fieldsOf(c) {
 const MONTHS = ['stycz', 'lut', 'mar', 'kwie', 'maj', 'czerw', 'lip', 'sierp', 'wrze', 'pazdz', 'listop', 'grud'];
 const RMON = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
 function dnorm(s) {
-  let f = fold(s).replace(/\b(stycz|lut|mar(?=z|c)|kwie|maj|czerw|lip|sierp|wrze|pazdz|listop|grud)[a-z]*/g, m => ' ' + (MONTHS.findIndex(x => m.startsWith(x)) + 1) + ' ');
+  let f = fold(s).replace(/\b(stycz|lut|mar(?=z|c)|kwie|maj|czerw|lip|sierp|wrze|pazdz|listop|grud)[a-z]*/g, (m, g, o, str) => (/\d[\s.]*$/.test(str.slice(Math.max(0, o - 4), o)) || /^\s*\d/.test(str.slice(o + m.length, o + m.length + 4))) ? ' ' + (MONTHS.findIndex(x => m.startsWith(x)) + 1) + ' ' : m);
   f = f.replace(/(\d)\s*[.\s]\s*(i{1,3}|iv|vi{0,3}|ix|xi{0,2}|x)\s*[.\s]\s*(\d)/g, (m, a, r, b) => `${a} ${RMON[r]} ${b}`);
   f = f.replace(/(\d)\s*[.\s]\s*(i{1,3}|iv|vi{0,3}|ix|xi{0,2}|x)\s*(?=$|[,;)]|r\b)/g, (m, a, r) => `${a} ${RMON[r]} `);
   return f;
@@ -1241,14 +1253,16 @@ function vTest(app) {
 function taskHTML(R, i) {
   const t = R.tasks[i], shown = R.tr && R.chk[i], ev = shown ? evalTask(t, R.ans, R.man) : null;
   const one = t.ids.length === 1 && (CI[t.ids[0]] || {}).k === 'mc';
-  const hasMap = t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => f.m === 'map'));
+  const pickMap = t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => f.m === 'map'));
+  // jedna mapa na całe zadanie – także gdy pytania tylko pokazują mapę (zamiast osobnej mapy przy każdym pytaniu)
+  const hasMap = pickMap || (t.ids.length > 1 && t.ids.some(id => (CI[id] || {}).mapimg));
   return `<section class="tk ${one ? 'tk1' : ''} ${tableTask(t) ? 'tktab' : ''}" data-ti="${i}"><div class="tkh"><span><b>Zadanie ${esc(t.no)}.</b>${t.title ? ' ' + esc(t.title) : ''}</span><span class="mono small">${ev ? `${fmtPts(ev.pts)} / ` : ''}${fmtPts(t.pts)} pkt</span></div>
   ${(() => { if (t.tx) return `<div class="tktx">${t.tx}</div>`; const x = new Set(t.ids.map(id => (CI[id] || {}).ctx)).size === 1 && (CI[t.ids[0]] || {}).ctx; if (!x) return '';
     // pytanie wyjęte z zadania: zaznacz jego lukę / opis w tekście
     return `<div class="tktx">${ctxHL(x, t.ids)}</div>`; })()}
-  ${hasMap ? `<div class="tkgrid"><div class="tkmap" data-map="${i}"><div class="small muted tkmaph">Mapa do zadania – kliknij państwo, żeby wpisać jego numer w zaznaczone pole „nr”.</div><div class="mapslot"></div></div><div class="tkitems">` : ''}
+  ${hasMap ? `<div class="tkgrid"><div class="tkmap" data-map="${i}"${pickMap ? ' data-pick="1"' : ''}><div class="small muted tkmaph">${pickMap ? 'Mapa do zadania – kliknij państwo, żeby wpisać jego numer w zaznaczone pole „nr”.' : 'Mapa do zadania – numeracja państw jak na mapie olimpijskiej.'}</div><div class="mapslot"></div></div><div class="tkitems">` : ''}
   ${shown && t.ids.some(id => (fieldsOf(CI[id]) || []).some(f => ['txt', 'num', 'map', 'set'].includes(f.m))) ? '<div class="small muted" style="margin:-2px 0 8px">Ocenę każdej odpowiedzi możesz zmienić, klikając ✓ / ✗ obok niej.</div>' : ''}
-  ${tableTask(t) ? tableHTML(t, R, shown, ev) : t.ids.map(id => itemHTML(CI[id], R, shown, ev)).join('')}${hasMap ? '</div></div>' : ''}
+  ${tableTask(t) ? tableHTML(t, R, shown, ev) : t.ids.map(id => itemHTML(CI[id], R, shown, ev, hasMap)).join('')}${hasMap ? '</div></div>' : ''}
   ${R.tr && !shown ? `<div class="row" style="margin-top:10px"><button class="btn pri" data-chk="${i}">Sprawdź zadanie</button></div>` : ''}</section>`;
 }
 // zadania-tabele (np. „miasto, państwo, nr na mapie” dla kilku instytucji) – jak w arkuszu: nagłówek raz, wiersz na pozycję
@@ -1260,14 +1274,16 @@ function tableTask(t) {
   return FF.every(F => F.length === n && F.every((f, j) => ['txt', 'num', 'map'].includes(f.m) && ['txt', 'num', 'map'].includes(FF[0][j].m) && (f.m === 'map') === (FF[0][j].m === 'map')));
 }
 function rowLabel(c) { const q = String(c.q).replace(/\?$/, ''); const i = q.indexOf(' – '); return i > 0 ? q.slice(0, i) : q; }
+function rowRest(c) { const q = String(c.q).replace(/[?.]$/, ''); const i = q.indexOf(' – '); return i > 0 ? q.slice(i + 3).replace(/^rozwiń( skrót)? i /, '') : ''; }
 function tableHTML(t, R, shown, ev) {
   const C = t.ids.map(id => CI[id]), FF = C.map(c => fieldsOf(c)), n = FF[0].length;
   const heads = FF[0].map((f, j) => { const L = [...new Set(FF.map(F => F[j].l || ''))].filter(Boolean); if (L.length < 2) return L[0] || ''; const W = L.map(x => x.split(' ')); let k = 0; while (W.every(w => w[k] && w[k] === W[0][k])) k++; return k ? W[0].slice(0, k).join(' ') + ' ' + W.map(w => w.slice(k).join(' ')).join(' / ') : L.join(' / '); });
   const cols = FF[0].map((f, j) => { if (f.m === 'map' || f.m === 'num') return 'minmax(76px,.55fr)'; const len = Math.max(...FF.map(F => Math.max(...(F[j].k || ['']).map(k => String(k).length)))); return `minmax(110px,${Math.min(2.4, Math.max(.8, len / 14)).toFixed(2)}fr)`; }).join(' ');
   // długie opisy wierszy: opis nad polami na całą szerokość (zamiast wąskiej kolumny)
   const wide = Math.max(...C.map(c => rowLabel(c).length)) > 34;
+  const RR = C.map(rowRest), hint = !FF[0].some(f => f.m === 'map') && new Set(RR).size > 1 && RR.every(x => x && x.length <= 70 && !x.includes(' – '));
   const rows = C.map((c, r) => { const v = R.ans[c.id], e = ev && ev.items[c.id];
-    return `<div class="ttq${wide ? ' ttqw' : ''}">${esc(rowLabel(c))}${c.img ? `<div class="ttimg">${c.img}</div>` : ''}</div>${FF[r].map((fd, i) => { const st = e && e.st[i]; return `<div class="ttc ${shown && st ? 's-' + st : ''}">${fieldHTML(c, { ...fd, l: '', ph: heads[i] }, i, v && v[i], R, shown, st)}${shown && st && st !== 'ok' && fd.k && fd.k[0] ? `<div class="ttk">${esc(fd.k[0])}</div>` : ''}</div>`; }).join('')}`; }).join('');
+    return `<div class="ttq${wide ? ' ttqw' : ''}">${esc(rowLabel(c))}${hint ? `<div class="small muted ttrest">${esc(rowRest(c))}</div>` : ''}${c.img ? `<div class="ttimg">${c.img}</div>` : ''}</div>${FF[r].map((fd, i) => { const st = e && e.st[i]; return `<div class="ttc ${shown && st ? 's-' + st : ''}">${fieldHTML(c, { ...fd, l: '', ph: heads[i] }, i, v && v[i], R, shown, st)}${shown && st && st !== 'ok' && fd.k && fd.k[0] ? `<div class="ttk">${esc(fd.k[0])}</div>` : ''}</div>`; }).join('')}`; }).join('');
   const notes = shown ? C.filter(c => c.e || c.u) : [];
   const keys = notes.length ? `<div class="ttkeys">${notes.map(c => `<div class="small"><b>${esc(rowLabel(c))}</b> – ${c.e ? esc(c.e) : ''}${c.u ? ` <span class="ttu">Uwaga: ${esc(c.u)}</span>` : ''}</div>`).join('')}</div>` : '';
   // krótkie nagłówki: „nr na mapie” → „nr”; wspólny początek kilku kolumn (np. „rok wejścia do”) – raz, nad tymi kolumnami
@@ -1276,9 +1292,9 @@ function tableHTML(t, R, shown, ev) {
   let cap = '';
   if (idx.length >= 2) { const W = idx.map(j => short[j].split(' ')); let k = 0; while (W.every(w => w.length > k + 1 && w[k] === W[0][k])) k++;
     if (k >= 2) { idx.forEach((j, x) => short[j] = W[x].slice(k).join(' ')); const a0 = idx[0] + (wide ? 1 : 2), a1 = idx[idx.length - 1] + (wide ? 2 : 3); if (idx.every((j, x) => !x || j === idx[x - 1] + 1)) cap = `<div class="ttcap" style="grid-column:${a0}/${a1}">${esc(W[0].slice(0, k).join(' '))}:</div>`; else idx.forEach(j => short[j] = heads[j]); } }
-  return `<div class="ttab${wide ? ' wide' : ''}" style="grid-template-columns:${wide ? '' : 'minmax(84px,.8fr) '}${cols}">${cap}${wide ? '' : '<div class="tth"></div>'}${short.map((h, j) => `<div class="tth" title="${esc(heads[j])}">${esc(h)}</div>`).join('')}${rows}</div>${keys}`;
+  return `<div class="ttab${wide ? ' wide' : ''}" style="grid-template-columns:${wide ? '' : 'minmax(118px,1fr) '}${cols}">${cap}${wide ? '' : '<div class="tth"></div>'}${short.map((h, j) => `<div class="tth" title="${esc(heads[j])}">${esc(h)}</div>`).join('')}${rows}</div>${keys}`;
 }
-function itemHTML(c, R, shown, ev) {
+function itemHTML(c, R, shown, ev, inMap) {
   if (!c) return '';
   const v = R.ans[c.id];
   if (c.k === 'mc') {
@@ -1287,7 +1303,7 @@ function itemHTML(c, R, shown, ev) {
     return `<div class="it" data-it="${c.id}"><div class="fq">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${opts}${shown ? `<div class="mcsum">Klucz: <b>${c.ans.split('').join(', ')}</b>${e && e.alt ? ' · <span class="ok-t">zaliczona jako wariant klucza</span>' : ''}</div>${altNote(c)}${exNotes(c)}` : ''}</div>`;
   }
   const F = fieldsOf(c), e = ev && ev.items[c.id];
-  return `<div class="it" data-it="${c.id}"><div class="iq">${c.k === 'op' ? esc(qShort(c, F)) : c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.mapimg && !F.some(f => f.m === 'map') ? mapDetHTML('Pokaż mapę') : ''}
+  return `<div class="it" data-it="${c.id}"><div class="iq">${c.k === 'op' ? esc(qShort(c, F)) : c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.mapimg && !inMap && !F.some(f => f.m === 'map') ? mapDetHTML('Pokaż mapę') : ''}
   <div class="flds ${F.length > 1 && F.every(f => ['txt', 'num', 'map', 'set'].includes(f.m)) ? 'multi' : ''}" ${F.length > 1 && F.length <= 3 && F.every(f => ['txt', 'num', 'map', 'set'].includes(f.m)) ? `style="--fcols:${F.map(f => f.m === 'map' || f.m === 'num' ? 'minmax(80px,.6fr)' : `minmax(130px,${Math.min(2.6, Math.max(.9, String((f.k || [''])[0]).length / 14)).toFixed(2)}fr)`).join(' ')}"` : ''}>${F.map((fd, i) => fieldHTML(c, fd, i, v && v[i], R, shown, e && e.st[i])).join('')}</div>
   ${shown ? `<div class="keyrow"><span class="small muted">Klucz:</span> <b>${keyText(c)}</b></div>${exNotes(c)}` : ''}</div>`;
 }
@@ -1319,6 +1335,7 @@ function fieldHTML(c, fd, i, v, R, shown, st) {
 function mountTaskMaps(root, R) {
   $$('.tkmap', root).forEach(async box => {
     if (box.dataset.on) return; box.dataset.on = 1;
+    if (!box.dataset.pick) { await mountMap($('.mapslot', box), {}); return; }
     const m = await mountMap($('.mapslot', box), { onPick: n => {
       let f = R.mapF && document.body.contains(R.mapF) && box.closest('[data-ti]').contains(R.mapF) ? R.mapF : null;
       if (!f) f = $$('input[data-map]:not([disabled])', box.closest('[data-ti]')).find(x => !x.value.trim()) || null;
@@ -1778,7 +1795,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261218f')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261218h')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);

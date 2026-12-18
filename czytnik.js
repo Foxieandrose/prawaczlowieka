@@ -358,7 +358,9 @@
   }
   function wideTable(t, d) {
     const par = t.parentElement;
-    if (par && !/auto|scroll/.test(getComputedStyle(par).overflowX) && par.scrollWidth <= par.clientWidth + 1 && t.scrollWidth > par.clientWidth + 1) { const w = mk('div', 'cz-scroll'); t.before(w); w.appendChild(t); }
+    if (par && !par.classList.contains('cz-scroll') && !/auto|scroll/.test(getComputedStyle(par).overflowX)) { const w = mk('div', 'cz-scroll'); t.before(w); w.appendChild(t); }
+    const hr = t.tHead && t.tHead.rows[0];
+    if (hr && hr.cells.length > 1 && T(hr.cells[0]) && [...hr.cells].slice(1).every(c => !T(c))) { hr.cells[0].colSpan = hr.cells.length; [...hr.cells].slice(1).forEach(c => c.remove()); hr.classList.add('cz-th1'); }
     const rows = [...t.querySelectorAll(':scope > tbody > tr, :scope > tr')];
     rows.forEach(r => { const cells = [...r.children]; if (cells.length < 2 || cells.every(c => c.tagName === 'TH')) return; cells.slice(1).forEach(c => { if (c.tagName === 'TD' && T(c)) c.classList.add('cz-ans'); }); cells[0].querySelectorAll('strong,b').forEach(s => s.classList.add('cz-nomask')); });
   }
