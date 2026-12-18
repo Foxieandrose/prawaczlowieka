@@ -333,16 +333,16 @@ function vHome(app) {
   <div class="grid g3">
     <a class="tile" href="#schematy"><b>Schematy pytań</b><span>co się powtarza w arkuszach 2013–2025: ${D.schemy ? D.schemy.sch.length : ''} schematów, ściąga z kluczem i test z każdego</span></a>
     <a class="tile" href="#lekcje"><b>Lekcje i ściągi</b><span>${D.lessons.filter(l => !l.hidden).length} lekcji według działów I–III programu i programu zmiennego (KPP UE)</span></a>
-    <a class="tile" href="#fiszki"><b>Fiszki z arkuszy</b><span>${CARDS.length} kart: pytanie z odpowiedziami na froncie, klucz i wyjaśnienie na odwrocie</span></a>
+    <a class="tile" href="#fiszki"><b>Fiszki z arkuszy</b><span>${CARDS.length} kart: pytanie z odpowiedziami na froncie, poprawna odpowiedź i wyjaśnienie na odwrocie</span></a>
     <a class="tile" href="#testy"><b>Generator testów</b><span>szkolny, okręgowy cz. I i II, centralny cz. I i II, quiz finałowy na czas</span></a>
-    <a class="tile" href="#testy"><b>Arkusze archiwalne</b><span>wszystkie ${allSheets().filter(s => s.part !== 'aut').length} testy organizatora z lat 2013–2025 do rozwiązania na ekranie, z zegarem i kluczem</span></a>
-    <a class="tile" href="#mapa"><b>Mapa Europy</b><span>własna mapa w numeracji organizatora; trening: stolice i lata wejścia do NATO, UE, RE, euro, Schengen, ONZ</span></a>
+    <a class="tile" href="#testy"><b>Arkusze archiwalne</b><span>wszystkie ${allSheets().filter(s => s.part !== 'aut').length} oryginalne arkusze olimpiady z lat 2013–2025 do rozwiązania na ekranie, z zegarem i odpowiedziami</span></a>
+    <a class="tile" href="#mapa"><b>Mapa Europy</b><span>mapa w numeracji z arkuszy olimpiady; trening: stolice i lata wejścia do NATO, UE, RE, euro, Schengen, ONZ</span></a>
     <a class="tile" href="#analiza"><b>Analiza etapów</b><span>co i jakie zadania są na okręgowym, a co na centralnym</span></a>
     <a class="tile" href="#lekcja-L29"><b>Prognoza 2026/27</b><span>tendencje z 13 edycji i ${CARDS.filter(c => c.pool === 'aut').length} pytań i zadań autorskich (rocznice, aktualności, KPP)</span></a>
     <a class="tile" href="#sesja-p-aut"><b>Fiszki: prognoza</b><span>pytania autorskie w formacie testu i zadań otwartych każdego etapu</span></a>
   </div>
   ${lastT.length ? `<h2>Ostatnie testy</h2><div class="card">${lastT.map(testRow).join('')}</div>` : ''}
-  <p class="small muted" style="margin-top:28px">Stan materiałów: ${fmtDate(Date.parse(D.built))}. Fakty bieżące (szefowie instytucji, liczby państw, ratyfikacje) sprawdzone 13 XII 2026 r. na stronach urzędowych – pytania o „obecny stan” w testach pytają o stan na ten dzień, a klucz z roku testu jest w notce „Uwaga”.</p>`;
+  <p class="small muted" style="margin-top:28px">Stan materiałów: ${fmtDate(Date.parse(D.built))}. Fakty bieżące (szefowie instytucji, liczby państw, ratyfikacje) sprawdzone 13–18 XII 2026 r. na stronach urzędowych – pytania o „obecny stan” w testach pytają o stan na ten dzień, a klucz z roku testu jest w notce „Uwaga”.</p>`;
   bindBanner(app);
 }
 /* ---------- plan dnia: najsłabsze tematy ważone częstością na etapie ---------- */
@@ -388,7 +388,8 @@ function todayHTML() {
   if (target === 1) {
     const l1 = lastOf('okr1'), sims = S.tests.filter(x => x.sim && x.part === 2 && x.date >= today - 6 * DAY).length;
     if (!sims && (l1 === null || l1 >= 3)) items.push({ ok: false, h: l1 === null ? 'Pierwszy test „Okręgowy cz. I” (40 min)' : `Test „Okręgowy cz. I” – ostatni ${l1} ${plural(l1, 'dzień', 'dni', 'dni')} temu`, d: 'co 3 dni, na czas', a: `<button class="btn sm" data-pre="okr1">Zacznij</button>` });
-    if (!sims) items.push({ ok: false, h: 'Pełna symulacja okręgowego w tym tygodniu', d: 'cz. I + cz. II, 80 min – najlepiej w sobotę rano, jak 19 XII', a: `<button class="btn sm" data-pre="okrsim">Zacznij</button>` });
+    const dO = daysTo(examDates().okr, t0);
+    if (!sims && dO >= 1) items.push({ ok: false, h: dO === 1 ? 'Pełna symulacja okręgowego – dziś, ostatnia przed etapem' : 'Pełna symulacja okręgowego w tym tygodniu', d: dO === 1 ? 'cz. I + cz. II, 80 min – najlepiej o 10.00, o tej samej porze co jutro' : 'cz. I + cz. II, 80 min – najlepiej o 10.00, jak w dniu etapu', a: `<button class="btn sm" data-pre="okrsim">Zacznij</button>` });
   } else {
     const l = lastOf('ctr1'); if (l === null || l >= 5) items.push({ ok: false, h: 'Test „Centralny cz. I”', d: 'mapa + zadania, 50 min', a: `<button class="btn sm" data-pre="ctr1">Zacznij</button>` });
   }
@@ -408,7 +409,11 @@ function planHTML(dOkr) {
     ['16–18 XII', 'Lekkie powtórki, ściągi: komitety traktatowe, Konstytucja (artykuły), lata dokumentów, NATO/UE, siedziby.', ['lekcje']],
     ['19 XII', 'Etap okręgowy. Cz. I: 40 pytań, każde 0/1 – zaznacz wszystkie poprawne i wpisz ich liczbę w kratce.', []],
   ];
-  return `<div class="card"><table class="plantab"><tbody>${rows.map(r => `<tr><td class="mono" style="white-space:nowrap;width:120px">${r[0]}</td><td>${r[1]}</td><td style="width:1%;white-space:nowrap">${r[2].map(x => `<a class="btn sm" href="#${x === 'arkusze' ? 'testy' : x}">${(NAV.find(n => n[0] === x) || [x, { arkusze: 'Arkusze', quiz: 'Quiz' }[x] || x])[1]}</a>`).join(' ')}</td></tr>`).join('')}</tbody></table>
+  // okresy planu: minione – wyszarzone, bieżący – wyróżniony
+  const T0 = dayStart(now()), Y = new Date(examDates().okr).getFullYear(), dt = (m, d) => new Date(Y, m - 1, d).getTime();
+  const span = [[dt(11, 14), dt(11, 22)], [dt(11, 23), dt(12, 6)], [dt(12, 7), dt(12, 15)], [dt(12, 16), dt(12, 18)], [dt(12, 19), dt(12, 19)]];
+  const cls = i => span[i] ? (span[i][1] < T0 ? 'past' : span[i][0] <= T0 ? 'now' : '') : '';
+  return `<div class="card"><table class="plantab"><tbody>${rows.map((r, i) => `<tr class="${cls(i)}"><td class="mono" style="white-space:nowrap;width:120px">${r[0]}${cls(i) === 'now' ? '<br><span class="plnow">teraz</span>' : ''}</td><td>${r[1]}</td><td style="width:1%;white-space:nowrap">${r[2].map(x => `<a class="btn sm" href="#${x === 'arkusze' ? 'testy' : x}">${(NAV.find(n => n[0] === x) || [x, { arkusze: 'Arkusze', quiz: 'Quiz' }[x] || x])[1]}</a>`).join(' ')}</td></tr>`).join('')}</tbody></table>
   <p class="small muted" style="margin:10px 0 0">Po 19 XII plan przełącza się na etap centralny: dział III, KPP UE (40 pkt w cz. II!) i quiz finałowy.</p></div>`;
 }
 function testRow(t) { return `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><span><b>${esc(t.title)}</b> <span class="muted small">· ${fmtShort(t.date)}</span></span><span class="mono">${fmtPts(t.score)} / ${fmtPts(t.max)} pkt</span></div>`; }
@@ -447,7 +452,7 @@ function vAnaliza(app) {
   </div>
   <div class="card"><h3>Jak zbudowane są pytania testowe</h3>
     <div class="grid g4">${[1, 2, 3, 4].map(n => `<div class="kpi"><div class="n">${pct(kl[n] || 0, kn)}%</div><div class="l">pytań z ${n} ${plural(n, 'poprawną odpowiedzią', 'poprawnymi', 'poprawnymi')}</div></div>`).join('')}</div>
-    <p class="small" style="margin-top:12px">Prawie połowa pytań ma więcej niż jedną poprawną odpowiedź, a punkt jest tylko za komplet. ${A.traps} pytań w archiwum ma odpowiedź-pułapkę (podobne nazwy, przekręcone imiona, przesunięte daty). Organizator powtarza pytania niemal dosłownie co kilka lat – fiszki z archiwum to najszybszy zysk punktowy.</p></div>
+    <p class="small" style="margin-top:12px">Prawie połowa pytań ma więcej niż jedną poprawną odpowiedź, a punkt jest tylko za komplet. ${A.traps} pytań w archiwum ma odpowiedź-pułapkę (podobne nazwy, przekręcone imiona, przesunięte daty). Pytania powtarzają się niemal dosłownie co kilka lat – fiszki z archiwum to najszybszy zysk punktowy.</p></div>
   <div class="callout red"><b>Na okręgowym część I obejmuje działy I i II.</b> Najwięcej pytań: system ONZ i pakty, generacje praw, komitety traktatowe, PRL, prawo międzynarodowe (MTK, tortury, uchodźcy), integracja europejska i NATO, wybory i referenda, mniejszości i prawa socjalne, prawa dziecka.</div>
 
   <h2>Etap okręgowy – część II (zadania otwarte)</h2>
@@ -457,7 +462,7 @@ function vAnaliza(app) {
   </div>
   <div class="card"><h3>Stałe typy zadań w cz. II (2019/20–2025/26)</h3>
     <ul>
-      <li><b>Szefowie instytucji</b> – RPO, RPD, TK, NIK, NSA, UNHCHR, UNHCR, MTK, ERPO, przewodniczący KPC, KPGSiK i RPC (w 2025/26 aż 8 pkt). Klucz wymaga imienia i nazwiska bez literówek.</li>
+      <li><b>Szefowie instytucji</b> – RPO, RPD, TK, NIK, NSA, UNHCHR, UNHCR, MTK, ERPO, przewodniczący KPC, KPGSiK i RPC (w 2025/26 aż 8 pkt). Zaliczane jest tylko imię i nazwisko bez literówek.</li>
       <li><b>Komitety traktatowe</b> – liczba ekspertów, rok rozpoczęcia działalności, nazwa, konwencja (do 10 pkt).</li>
       <li><b>Generacje i rodzaje praw</b> – tabela z X (5–10 pkt): osobiste, polityczne, socjalne, gospodarcze, kulturalne, solidarnościowe.</li>
       <li><b>Skróty instytucji RP + kadencja szefa</b> (NSA 6, KRS 4, UOKiK 5, TK 6, SN 6, RPD 5, UODO 4, TS 4, RPO 5, KRRiT 6, UKE 5, NIK 6, IPN 5).</li>
@@ -730,7 +735,7 @@ function matchScore(user, ans) {
 
 const srt = x => String(x || '').split('').sort().join('');
 function mcOk(c, sel) { const u = srt(Array.isArray(sel) ? sel.join('') : sel); if (!u) return 0; if (u === srt(c.ans)) return 1; return (c.ka || []).some(v => srt(v) === u) ? 2 : 0; }
-const altNote = c => c.ka && c.ka.length ? `<div class="small kalt">Klucz organizatora zalicza też: <b>${c.ka.map(v => v.split('').join(', ')).join(' albo ')}</b></div>` : '';
+const altNote = c => c.ka && c.ka.length ? `<div class="small kalt">Zaliczana jest też odpowiedź: <b>${c.ka.map(v => v.split('').join(', ')).join(' albo ')}</b></div>` : '';
 function isRej(id, u) { const a = (S.rej || {})[id]; return !!(a && u && a.includes(nrm(u))); }
 function setRej(id, u, on) { if (!u || !String(u).trim()) return; S.rej = S.rej || {}; const x = nrm(u); const a = new Set(S.rej[id] || []); if (on) a.add(x); else a.delete(x); if (a.size) S.rej[id] = [...a]; else delete S.rej[id]; }
 function isAcc(id, u) { const a = S.acc[id]; return !!(a && u && a.includes(nrm(u))); }
@@ -764,7 +769,7 @@ const PRESETS = [
   { kind: 'okrsim', title: 'Pełna symulacja okręgowego', desc: 'cz. I (40 pytań, 40 min) → cz. II (zadania + mapa, 40 min) · wynik łączny / 80', real: 'Jak 19 XII: po cz. I widzisz, czy przekroczyłbyś próg 16 pkt, potem rozwiązujesz cz. II. Suma obu części decyduje o awansie (min. 40 / 80 i limit miejsc w okręgu).', mins: 40, pri: 1 },
   { kind: 'szk', title: 'Etap szkolny', desc: '40 pytań wielokrotnego wyboru z działu I · 40 min · awans od 20 pkt', real: 'Kolejność i proporcje tematów jak w losowym arkuszu z lat 2023–2025; pytania z innych edycji i autorskie.', mins: 40 },
   { kind: 'okr1', title: 'Okręgowy – część I', desc: '40 pytań wielokrotnego wyboru z działów I–II · 40 min · punkt tylko za komplet liter', real: 'Do cz. II przechodzi 12 najlepszych w okręgu (min. 16 pkt) – w praktyce trzeba zwykle znacznie więcej. Układ jak w losowym arkuszu 2021–2025: najpierw Polska i pojęcia, potem ONZ, komitety, dzieci i mniejszości, na końcu Europa, NGO i świat. Pytania z innych edycji (ok. 50%), szkolne (15%) i autorskie/aktualne (35%).', mins: 40, pri: 1 },
-  { kind: 'okr2', title: 'Okręgowy – część II', desc: 'cz. A: zadania otwarte (ok. 30 pkt) + cz. B: mapa (ok. 10 pkt) · 40 min', real: 'Te same typy zadań co w arkuszu 2023, 2024 lub 2025: szefowie instytucji (stan na 13 XII 2026), komitety traktatowe, generacje praw, NGO – siedziba i rok, skróty i kadencje, Konstytucja, mapa. Całe zadania z innych lat i autorskie.', mins: 40, pri: 1 },
+  { kind: 'okr2', title: 'Okręgowy – część II', desc: 'cz. A: zadania otwarte (ok. 30 pkt) + cz. B: mapa (ok. 10 pkt) · 40 min', real: 'Te same typy zadań co w arkuszu 2023, 2024 lub 2025: szefowie instytucji (stan na XII 2026), komitety traktatowe, generacje praw, NGO – siedziba i rok, skróty i kadencje, Konstytucja, mapa. Całe zadania z innych lat i autorskie.', mins: 40, pri: 1 },
   { kind: 'aut', title: 'Prognoza 2026/27 – okręgowy', desc: '24 pytania testowe + 16 pkt zadań otwartych, wyłącznie pytania autorskie', real: 'Ułożone według tendencji z 13 edycji: rocznice 2026, aktualni szefowie instytucji, zmiany prawa, „pewniaki”.', mins: 40 },
   { kind: 'ctr1', title: 'Centralny – część I', desc: 'mapa + zadania otwarte z działów I–III · 50 pkt / 50 min', real: 'Układ arkusza 2024 lub 2025 (mapa na początku), całe zadania z innych lat i autorskie.', mins: 50 },
   { kind: 'ctr2', title: 'Centralny – część II: KPP UE', desc: 'program zmienny 2026/27 · 40 pkt / 40 min', real: 'Artykuły, tytuły, historia i moc prawna Karty praw podstawowych UE.', mins: 40 },
@@ -775,13 +780,13 @@ function vTesty(app, all) {
   const t = now(), e = examDates(), dO = daysTo(e.okr, t), dC = daysTo(e.ctr, t);
   const hist = S.tests.slice().reverse();
   const best = k => { if (k === 'okrsim') { const L = simPairs(); if (!L.length) return ''; const P = L.map(x => x.sum); return `<p class="small tbest">Pełnych symulacji: ${L.length} · ostatnio ${fmtPts(P[P.length - 1])}/80 · najlepiej ${fmtPts(Math.max(...P))}/80</p>`; } const L = S.tests.filter(x => x.kind === k); if (!L.length) return ''; const bb = L.reduce((a, x) => (x.score / Math.max(1, x.max) > a.score / Math.max(1, a.max) ? x : a), L[0]), l = L[L.length - 1]; return `<p class="small tbest">Podejść: ${L.length} · ostatnio ${fmtPts(l.score)}/${fmtPts(l.max)} pkt · najlepiej ${fmtPts(bb.score)}/${fmtPts(bb.max)} pkt</p>`; };
-  const card = k => { const p = PRESETS.find(x => x.kind === k); return `<div class="tcard"><h3>${p.title}</h3><p class="small"><b>${p.desc}</b></p><p class="small muted">${p.real}</p>${best(k)}${k === 'okrsim' ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-k="okrsim" data-m="test">Na czas – jak 19 XII</button><button class="btn" data-k="okrsim" data-m="tren">Trening – odpowiedzi od razu</button></div>` : `<button class="btn ${p.pri ? 'pri' : ''}" data-k="${k}">Zacznij</button>`}</div>`; };
+  const card = k => { const p = PRESETS.find(x => x.kind === k); return `<div class="tcard"><h3>${p.title}</h3><p class="small"><b>${p.desc}</b></p><p class="small muted">${p.real}</p>${best(k)}${k === 'okrsim' ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-k="okrsim" data-m="test">Na czas – jak 19 XII</button><button class="btn" data-k="okrsim" data-m="tren">Trening z odpowiedziami</button></div>` : `<button class="btn ${p.pri ? 'pri' : ''}" data-k="${k}">Zacznij</button>`}</div>`; };
   const stage = (title, when, keys, open) => `<details class="tstage" ${open ? 'open' : ''}><summary><b>${title}</b><span class="small muted">${when}</span></summary><div class="tcards">${keys.map(card).join('')}</div></details>`;
   const kinds = Object.keys(KIND_N).filter(k => S.tests.some(x => x.kind === k));
   app.innerHTML = `<div class="eyebrow">Sprawdzanie wiedzy</div><h1>Testy próbne</h1>
   <div class="card trn-card"><b>Tryb rozwiązywania</b><div class="seg" id="tmode" style="margin:8px 0 6px"><button data-m="test">Testowy – odpowiedzi na końcu</button><button data-m="tren">Treningowy – odpowiedzi od razu</button></div><p class="small muted" style="margin:0" id="tmoded"></p></div>
   ${runBanner()}
-  <details class="tstage" id="archd" ${S.settings.tdArch !== 0 ? 'open' : ''}><summary><b>Arkusze archiwalne 2013–2025</b><span class="small muted">wszystkie oryginalne testy organizatora, do rozwiązania na ekranie</span></summary><div style="padding:0 16px 16px"><p class="small muted" style="margin-top:0">Każdy arkusz jest przepisany na zadania z polami odpowiedzi – bez zdjęć stron. Mapę, chronologie i zadania „zaznacz” rozwiązujesz klikając. Wynik liczy aplikacja według klucza organizatora (z poprawkami opisanymi przy pytaniach); skan oryginału jest na stronie arkusza pod przyciskiem „Pokaż oryginał”.</p><div id="arch">${archiveHTML()}</div></div></details>
+  <details class="tstage" id="archd" ${S.settings.tdArch !== 0 ? 'open' : ''}><summary><b>Arkusze archiwalne 2013–2025</b><span class="small muted">wszystkie oryginalne arkusze olimpiady, do rozwiązania na ekranie</span></summary><div style="padding:0 16px 16px"><p class="small muted" style="margin-top:0">Każdy arkusz jest przepisany na zadania z polami odpowiedzi – bez zdjęć stron. Mapę, chronologie i zadania „zaznacz” rozwiązujesz klikając. Wynik liczy aplikacja według odpowiedzi z arkusza (z poprawkami opisanymi przy pytaniach); skan oryginału jest na stronie arkusza pod przyciskiem „Pokaż oryginał”.</p><div id="arch">${archiveHTML()}</div></div></details>
   <h2 style="margin-top:26px">Testy próbne</h2>
   <p class="lead">Każdy test próbny ma format prawdziwego etapu: ten sam czas, punktacja i układ tematów co wylosowany arkusz z ostatnich lat, ale z innymi pytaniami – z pozostałych edycji i autorskimi. Pytania, które już widziałeś w testach, losują się rzadziej.</p>
   ${stage('Etap okręgowy', dO >= 0 ? `sobota 19 XII 2026 · za ${dO} ${plural(dO, 'dzień', 'dni', 'dni')}` : 'odbył się 19 XII 2026', ['okrsim', 'okr1', 'okr2', 'aut'], dO >= 0)}
@@ -949,7 +954,7 @@ function vWynikOld(app, id) {
   ${simHTML(t)}
   <div class="grid g3 restop"><div class="card"><div class="pts" id="sc">${fmtPts(t.score)} <span class="small muted">/ ${t.max} pkt</span></div><div class="bar" style="margin-top:10px"><i id="scb" style="width:${pct(t.score, t.max)}%"></i></div>${thr ? `<p class="small" style="margin:10px 0 0">${t.score * (t.kind === 'okr2' || t.kind === 'ctr2' ? 40 / t.max : t.kind === 'ctr1' ? 50 / t.max : 1) >= thr[0] ? '✓' : '✗'} ${thr[1]}</p>` : ''}</div>
   <div class="card" style="grid-column:span 2"><h3>Tematy</h3>${bars(Object.entries(byT).sort((a, b) => a[1].p / a[1].n - b[1].p / b[1].n).map(([k, v]) => [tname(k), pct(v.p, v.n)]), 100, 'c4', '%')}</div></div>
-  ${open.length ? `<div class="callout"><b>Pytania otwarte sprawdziła aplikacja – po podobieństwie do klucza.</b> To tylko propozycja: jeśli uznajesz swoją odpowiedź za poprawną, kliknij <b>„✓ Uznaję”</b> – wynik przeliczy się od razu, a ta odpowiedź będzie odtąd zaliczana automatycznie (w testach i fiszkach). Jak na olimpiadzie: 1 albo 0 pkt, bez połówek. <div class="row" style="margin-top:8px"><button class="btn sm" id="accAll">Uznaj wszystkie wpisane jako poprawne</button><button class="btn sm" id="claude" hidden>Oceń otwarte z Claude</button></div></div>` : ''}
+  ${open.length ? `<div class="callout"><b>Pytania otwarte sprawdziła aplikacja – po podobieństwie do poprawnej odpowiedzi.</b> To tylko propozycja: jeśli uznajesz swoją odpowiedź za poprawną, kliknij <b>„✓ Uznaję”</b> – wynik przeliczy się od razu, a ta odpowiedź będzie odtąd zaliczana automatycznie (w testach i fiszkach). Jak na olimpiadzie: 1 albo 0 pkt, bez połówek. <div class="row" style="margin-top:8px"><button class="btn sm" id="accAll">Uznaj wszystkie wpisane jako poprawne</button><button class="btn sm" id="claude" hidden>Oceń otwarte z Claude</button></div></div>` : ''}
   <div class="row noprint resact"><button class="btn pri" id="toSrs">Błędne pytania do powtórek</button><a class="btn" href="#testy">Nowy test</a><span class="small muted">${t.res.filter(r => r.pts >= 1).length} dobrze · ${t.res.filter(r => r.pts < 1).length} źle</span></div>
   <h2 class="revh">Przegląd odpowiedzi</h2>
   <div id="rev">${t.res.map((r, i) => grpHead(t.res, i, true) + revHTML(r, i)).join('')}</div>`;
@@ -992,14 +997,14 @@ function simHTML(t) {
 function grpHead(arr, i, res) {
   const g = arr[i].g; if (!g || (i > 0 && arr[i - 1].g === g)) return '';
   const grp = arr.filter(x => x.g === g); const got = res ? grp.reduce((a, r) => a + r.pts, 0) : null;
-  const c = CI[arr[i].id] || {}; const from = c.k === 'op' && c.src ? c.src.split(' · ')[0] : String(arr[i].id).startsWith('M-') ? 'mapa olimpijska (numeracja organizatora)' : '';
+  const c = CI[arr[i].id] || {}; const from = c.k === 'op' && c.src ? c.src.split(' · ')[0] : String(arr[i].id).startsWith('M-') ? 'mapa olimpijska' : '';
   return `<div class="tgrp"><span><b>${esc(g)}</b>${from ? `<br><span class="small muted" style="font-family:var(--sans);font-weight:400">źródło: ${esc(from)}</span>` : ''}</span><span class="mono small">${res ? fmtPts(got) + ' / ' : ''}${grp.length} pkt</span></div>`;
 }
 function revHTML(r, i) {
   const c = CI[r.id]; if (!c) return '';
   let body = `${c.ctx ? `<details class="ctxd"><summary>Tekst do zadania</summary><div class="tktx">${ctxHL(c.ctx, [c.id])}</div></details>` : ''}<div class="fq" style="font-size:17px">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.mapimg ? mapDetHTML('Pokaż mapę') : ''}`;
   if (c.k === 'mc') body += c.o.map((o, j) => optRev(c, j, (r.user || '').includes(LET[j]), 'div')).join('') + `<div class="mcsum">Twoja odpowiedź: <b>${r.user ? r.user.split('').join(', ') : 'brak'}</b> · klucz: <b>${c.ans.split('').join(', ')}</b>${r.alt ? ' · <span class="ok-t">zaliczona jako wariant klucza</span>' : ''}</div>${altNote(c)}`;
-  else body += `<div class="small">Twoja odpowiedź: <b>${r.user ? esc(r.user) : '<span class="muted">brak</span>'}</b></div><div class="ans">Klucz: ${esc(c.a)}</div>${r.user ? `<div class="seg accseg">${[[1, '✓ Uznaję – 1 pkt'], [0, '✗ 0 pkt']].map(([g, l]) => `<button data-i="${i}" data-g="${g}" class="${r.pts === g ? 'on' : ''}">${l}</button>`).join('')}</div><div class="small ok-t" id="an${i}">${r.acc ? 'Uznana – ta odpowiedź będzie odtąd zaliczana automatycznie.' : ''}</div>` : ''}<div class="small" id="cl${i}"></div>`;
+  else body += `<div class="small">Twoja odpowiedź: <b>${r.user ? esc(r.user) : '<span class="muted">brak</span>'}</b></div><div class="ans">Poprawna odpowiedź: ${esc(c.a)}</div>${r.user ? `<div class="seg accseg">${[[1, '✓ Uznaję – 1 pkt'], [0, '✗ 0 pkt']].map(([g, l]) => `<button data-i="${i}" data-g="${g}" class="${r.pts === g ? 'on' : ''}">${l}</button>`).join('')}</div><div class="small ok-t" id="an${i}">${r.acc ? 'Uznana – ta odpowiedź będzie odtąd zaliczana automatycznie.' : ''}</div>` : ''}<div class="small" id="cl${i}"></div>`;
   body += exBox(c) + uBox(c);
   return `<div class="tq"><div class="h"><span>${i + 1}. ${esc(tname(c.t))}</span><span id="vd${i}" class="verdict ${r.pts >= 1 ? 'ok' : r.pts > 0 ? 'mid' : 'bad'}">${r.pts >= 1 ? '1 pkt' : r.pts > 0 ? '½ pkt' : '0 pkt'}</span></div>${body}<div class="src">${esc(c.src || '')}</div></div>`;
 }
@@ -1012,7 +1017,7 @@ async function claudeGrade(t) {
     if (!open.length) { toast('Brak wpisanych odpowiedzi do oceny'); return; }
     btn.disabled = true; btn.textContent = 'Claude ocenia…';
     const list = open.map(({ r, i }) => { const c = CI[r.id]; return { nr: i + 1, pytanie: c.q.replace(/<[^>]+>/g, ''), klucz: c.a, wyjasnienie: c.e || '', odpowiedz_ucznia: r.user }; });
-    const prompt = `Jesteś egzaminatorem Olimpiady Wiedzy o Prawach Człowieka. Oceń odpowiedzi ucznia według klucza organizatora: literówki w nazwiskach i nazwach to błąd, kolejność słów i wielkość liter nie mają znaczenia, nawiasy kwadratowe w kluczu oznaczają warianty dopuszczalne lub elementy nieobowiązkowe. Za odpowiedź zgodną z kluczem daj 1, za każdą inną (także niepełną) 0 – na olimpiadzie nie ma połówek. Zwróć wyłącznie JSON: [{"nr":numer,"pkt":0|1,"uwaga":"krótko po polsku, max 20 słów"}].\n\n${JSON.stringify(list)}`;
+    const prompt = `Jesteś egzaminatorem Olimpiady Wiedzy o Prawach Człowieka. Oceń odpowiedzi ucznia według odpowiedzi wzorcowych: literówki w nazwiskach i nazwach to błąd, kolejność słów i wielkość liter nie mają znaczenia, nawiasy kwadratowe w kluczu oznaczają warianty dopuszczalne lub elementy nieobowiązkowe. Za odpowiedź zgodną z kluczem daj 1, za każdą inną (także niepełną) 0 – na olimpiadzie nie ma połówek. Zwróć wyłącznie JSON: [{"nr":numer,"pkt":0|1,"uwaga":"krótko po polsku, max 20 słów"}].\n\n${JSON.stringify(list)}`;
     try {
       const out = await sample(prompt, { modelTier: 'quick' });
       const m = (out.text || '').match(/\[[\s\S]*\]/); const arr = m ? JSON.parse(m[0]) : [];
@@ -1063,7 +1068,8 @@ function fieldsOf(c) {
 const MONTHS = ['stycz', 'lut', 'mar', 'kwie', 'maj', 'czerw', 'lip', 'sierp', 'wrze', 'pazdz', 'listop', 'grud'];
 const RMON = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
 function dnorm(s) {
-  let f = fold(s).replace(/\b(stycz|lut|mar(?=z|c)|kwie|maj|czerw|lip|sierp|wrze|pazdz|listop|grud)[a-z]*/g, (m, g, o, str) => (/\d[\s.]*$/.test(str.slice(Math.max(0, o - 4), o)) || /^\s*\d/.test(str.slice(o + m.length, o + m.length + 4))) ? ' ' + (MONTHS.findIndex(x => m.startsWith(x)) + 1) + ' ' : m);
+  // nazwa miesiąca tylko obok liczby: „3 maja”, „maja 1791”; „mają” (czasownik) nigdy
+  let f = fold(String(s).replace(/(^|[^\p{L}])mają(?!\p{L})/giu, '$1 ')).replace(/\b(stycz|lut|mar(?=z|c)|kwie|maj|czerw|lip|sierp|wrze|pazdz|listop|grud)[a-z]*/g, (m, g, o, str) => (/(^|\D)([1-9]|[12]\d|3[01])[\s.]*$/.test(str.slice(Math.max(0, o - 5), o)) || /^\s*\d{4}/.test(str.slice(o + m.length, o + m.length + 6))) ? ' ' + (MONTHS.findIndex(x => m.startsWith(x)) + 1) + ' ' : m);
   f = f.replace(/(\d)\s*[.\s]\s*(i{1,3}|iv|vi{0,3}|ix|xi{0,2}|x)\s*[.\s]\s*(\d)/g, (m, a, r, b) => `${a} ${RMON[r]} ${b}`);
   f = f.replace(/(\d)\s*[.\s]\s*(i{1,3}|iv|vi{0,3}|ix|xi{0,2}|x)\s*(?=$|[,;)]|r\b)/g, (m, a, r) => `${a} ${RMON[r]} `);
   return f;
@@ -1300,12 +1306,12 @@ function itemHTML(c, R, shown, ev, inMap) {
   if (c.k === 'mc') {
     const e = ev && ev.items[c.id];
     const opts = shown ? c.o.map((o, j) => optRev(c, j, (v || []).includes(LET[j]), 'div')).join('') : c.o.map((o, j) => `<button class="opt ${(v || []).includes(LET[j]) ? 'sel' : ''}" data-id="${c.id}" data-l="${LET[j]}" aria-pressed="${(v || []).includes(LET[j])}"><span class="l">${LET[j]}</span><span class="ot">${o}</span></button>`).join('');
-    return `<div class="it" data-it="${c.id}"><div class="fq">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${opts}${shown ? `<div class="mcsum">Klucz: <b>${c.ans.split('').join(', ')}</b>${e && e.alt ? ' · <span class="ok-t">zaliczona jako wariant klucza</span>' : ''}</div>${altNote(c)}${exNotes(c)}` : ''}</div>`;
+    return `<div class="it" data-it="${c.id}"><div class="fq">${c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${opts}${shown ? `<div class="mcsum">Poprawne: <b>${c.ans.split('').join(', ')}</b>${e && e.alt ? ' · <span class="ok-t">zaliczona jako wariant klucza</span>' : ''}</div>${altNote(c)}${exNotes(c)}` : ''}</div>`;
   }
   const F = fieldsOf(c), e = ev && ev.items[c.id];
   return `<div class="it" data-it="${c.id}"><div class="iq">${c.k === 'op' ? esc(qShort(c, F)) : c.q}</div>${c.img ? `<div class="qimg">${c.img}</div>` : ''}${c.mapimg && !inMap && !F.some(f => f.m === 'map') ? mapDetHTML('Pokaż mapę') : ''}
   <div class="flds ${F.length > 1 && F.every(f => ['txt', 'num', 'map', 'set'].includes(f.m)) ? 'multi' : ''}" ${F.length > 1 && F.length <= 3 && F.every(f => ['txt', 'num', 'map', 'set'].includes(f.m)) ? `style="--fcols:${F.map(f => f.m === 'map' || f.m === 'num' ? 'minmax(80px,.6fr)' : `minmax(130px,${Math.min(2.6, Math.max(.9, String((f.k || [''])[0]).length / 14)).toFixed(2)}fr)`).join(' ')}"` : ''}>${F.map((fd, i) => fieldHTML(c, fd, i, v && v[i], R, shown, e && e.st[i])).join('')}</div>
-  ${shown ? `<div class="keyrow"><span class="small muted">Klucz:</span> <b>${keyText(c)}</b></div>${exNotes(c)}` : ''}</div>`;
+  ${shown ? `<div class="keyrow"><span class="small muted">Poprawna odpowiedź:</span> <b>${keyText(c)}</b></div>${exNotes(c)}` : ''}</div>`;
 }
 const keyText = c => esc(c.a);
 // polecenie bez wyliczenia opcji, gdy te same opcje są przyciskami pod spodem
@@ -1379,7 +1385,7 @@ function vWynik2(app, t) {
   ${simHTML(t)}
   <div class="grid g3 restop"><div class="card"><div class="pts" id="sc"></div><div class="bar" style="margin-top:10px"><i id="scb"></i></div><p class="small" id="thr" style="margin:10px 0 0"></p></div>
   <div class="card" style="grid-column:span 2"><h3>Tematy</h3>${bars(Object.entries(byT).sort((a, b) => a[1].p / a[1].n - b[1].p / b[1].n).map(([k, v]) => [tname(k), pct(v.p, v.n)]), 100, 'c4', '%')}</div></div>
-  ${hasOpen ? `<div class="callout"><b>Odpowiedzi w polach sprawdza aplikacja według klucza.</b> ✓ – dobrze, ≈ – prawie (np. samo nazwisko, inna forma), ✗ – źle. Dopisek przy poprawnym nazwisku liczy się jako błąd, jak u organizatora. Jeśli uznajesz swoją odpowiedź za poprawną, kliknij <b>„Uznaję”</b> – wynik przeliczy się od razu, a ta sama odpowiedź będzie zaliczana zawsze.${window.claude && !GH ? ' <button class="btn sm" id="claude" hidden>Oceń wątpliwe z Claude</button>' : ''}</div>` : ''}
+  ${hasOpen ? `<div class="callout"><b>Odpowiedzi w polach sprawdza aplikacja.</b> ✓ – dobrze, ≈ – prawie (np. samo nazwisko, inna forma), ✗ – źle. Dopisek przy poprawnym nazwisku liczy się jako błąd, jak przy ocenie na olimpiadzie. Jeśli uznajesz swoją odpowiedź za poprawną, kliknij <b>„Uznaję”</b> – wynik przeliczy się od razu, a ta sama odpowiedź będzie zaliczana zawsze.${window.claude && !GH ? ' <button class="btn sm" id="claude" hidden>Oceń wątpliwe z Claude</button>' : ''}</div>` : ''}
   <div class="row noprint resact"><button class="btn pri" id="toSrs">Błędne do powtórek</button>${sh ? `<button class="btn" id="again">Rozwiąż ponownie</button>` : ''}<a class="btn" href="#testy">Testy</a><span class="small muted" id="okbad"></span></div>
   <h2 class="revh">Przegląd odpowiedzi</h2><div id="rev"></div>
   ${sh && sh.orig ? origHTML(sh) : ''}`;
@@ -1429,14 +1435,14 @@ function revItem(t, c, e) {
     if (fd.m === 'long') {
       const els = String(c.a).split(/(?<=[.;])\s+(?=[A-ZŁŚŻ0-9„(])/).filter(x => x.trim().length > 3);
       const cur = t.man[accKey(c.id, i)];
-      extra = `<div class="small" style="margin-top:6px">Zaznacz elementy klucza, które są w Twojej wypowiedzi (punkty liczą się proporcjonalnie):</div><div class="kel">${els.map((x, j) => `<label class="ck small"><input type="checkbox" data-el="${c.id}|${i}" ${cur != null && j < Math.round(cur * els.length) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>`;
+      extra = `<div class="small" style="margin-top:6px">Zaznacz elementy odpowiedzi wzorcowej, które są w Twojej wypowiedzi (punkty liczą się proporcjonalnie):</div><div class="kel">${els.map((x, j) => `<label class="ck small"><input type="checkbox" data-el="${c.id}|${i}" ${cur != null && j < Math.round(cur * els.length) ? 'checked' : ''}> ${esc(x)}</label>`).join('')}</div>`;
     }
     return `<div class="rrow ${st}"><span class="rlab">${esc(fd.l || (F.length > 1 ? `pole ${i + 1}` : 'odpowiedź'))}</span><span class="ryour">${your ? esc(your).replace(/\n/g, '<br>') : '<span class="muted">brak</span>'}</span>${key ? `<span class="rkey">${esc(key)}</span>` : '<span></span>'}<span class="fst ${st}">${ST_TXT[st] || ''}</span>${canAcc ? (rejOn ? `<button class="btn sm on" data-rej="${c.id}|${i}" data-on="1">Nieuznane ✗ (cofnij)</button>` : (st !== 'ok' || accOn) ? `<button class="btn sm ${accOn ? 'on' : ''}" data-acc="${c.id}|${i}" data-on="${accOn ? 1 : 0}">${accOn ? 'Uznane ✓ (cofnij)' : 'Uznaję'}</button>` : `<button class="btn sm" data-rej="${c.id}|${i}" data-on="0">Nie uznaję</button>`) : ''}${extra}</div>`;
   }).join('');
-  return `<div class="it"><div class="iq">${c.k === 'op' ? esc(c.q) : c.q}</div><div class="rtab">${rows}</div>${F.some(f => f.m === 'set') || F[0].m === 'long' ? `<div class="keyrow small"><span class="muted">Klucz${F.some(f => f.m === 'set') ? ' (kolejność dowolna)' : ''}:</span> ${esc(c.a)}</div>` : ''}${exNotes(c)}<div class="src">${esc(c.src || '')}</div></div>`;
+  return `<div class="it"><div class="iq">${c.k === 'op' ? esc(c.q) : c.q}</div><div class="rtab">${rows}</div>${F.some(f => f.m === 'set') || F[0].m === 'long' ? `<div class="keyrow small"><span class="muted">Poprawna odpowiedź${F.some(f => f.m === 'set') ? ' (kolejność dowolna)' : ''}:</span> ${esc(c.a)}</div>` : ''}${exNotes(c)}<div class="src">${esc(c.src || '')}</div></div>`;
 }
 function origHTML(s) {
-  if (GH) return `<details class="tstage orig"><summary><b>Oryginał arkusza</b><span class="small muted">plik organizatora (COPTIOSH)</span></summary><div class="row" style="padding:0 16px 16px">${s.uT ? `<a class="btn" href="${s.uT}" target="_blank" rel="noopener">Arkusz</a>` : ''}${s.uK ? `<a class="btn" href="${s.uK}" target="_blank" rel="noopener">Klucz</a>` : ''}</div></details>`;
+  if (GH) return `<details class="tstage orig"><summary><b>Oryginał arkusza</b><span class="small muted">plik z arkuszem (COPTIOSH)</span></summary><div class="row" style="padding:0 16px 16px">${s.uT ? `<a class="btn" href="${s.uT}" target="_blank" rel="noopener">Arkusz</a>` : ''}${s.uK ? `<a class="btn" href="${s.uK}" target="_blank" rel="noopener">Klucz</a>` : ''}</div></details>`;
   return `<details class="tstage orig" id="orig"><summary><b>Pokaż oryginał</b><span class="small muted">skany arkusza (${s.T.length} str.) i klucza (${s.K.length} str.)</span></summary><div style="padding:0 16px 16px"><div class="seg"><button class="on" data-ov="T">Arkusz</button>${s.K.length ? '<button data-ov="K">Klucz</button>' : ''}</div><div class="pages" id="opg"></div></div></details>`;
 }
 function bindOrig(s) {
@@ -1454,7 +1460,7 @@ async function claudeGrade2(t, draw) {
     for (const tk of tasksOf(t)) { const ev = evalTask(tk, t.ans, t.man); for (const id of tk.ids) { const c = CI[id], e = ev.items[id]; if (!c || c.k === 'mc') continue; fieldsOf(c).forEach((fd, i) => { const v = (t.ans[id] || [])[i]; if (['txt', 'num', 'map', 'set'].includes(fd.m) && v && (e.st[i] === 'near' || e.st[i] === 'bad')) list.push({ nr: list.length + 1, id, fi: i, pytanie: String(c.q).replace(/<[^>]+>/g, ''), pole: fd.l || '', klucz: fd.m === 'set' ? c.a : (fd.k[0] || c.a), odpowiedz_ucznia: v }); }); } }
     if (!list.length) { toast('Nie ma wątpliwych odpowiedzi'); return; }
     btn.disabled = true; btn.textContent = 'Claude ocenia…';
-    const prompt = `Jesteś egzaminatorem Olimpiady Wiedzy o Prawach Człowieka. Oceń każdą odpowiedź ucznia według klucza organizatora: literówka w nazwisku lub nazwie to błąd, dopisek przy nazwisku to błąd, kolejność słów i wielkość liter nie mają znaczenia, sens musi się zgadzać z kluczem. Zwróć wyłącznie tablicę JSON: [{"nr":1,"ok":true,"uwaga":"krótko po polsku"}].\n\n${JSON.stringify(list.map(({ id, fi, ...x }) => x))}`;
+    const prompt = `Jesteś egzaminatorem Olimpiady Wiedzy o Prawach Człowieka. Oceń każdą odpowiedź ucznia według odpowiedzi wzorcowych: literówka w nazwisku lub nazwie to błąd, dopisek przy nazwisku to błąd, kolejność słów i wielkość liter nie mają znaczenia, sens musi się zgadzać z kluczem. Zwróć wyłącznie tablicę JSON: [{"nr":1,"ok":true,"uwaga":"krótko po polsku"}].\n\n${JSON.stringify(list.map(({ id, fi, ...x }) => x))}`;
     try {
       const out = await sample(prompt, { modelTier: 'quick' });
       const m = (out.text || '').match(/\[[\s\S]*\]/); const arr = m ? JSON.parse(m[0]) : []; let n = 0;
@@ -1490,7 +1496,7 @@ function vArkusz(app, a, b) {
   const tys = {}; for (const t of tasks) { const k = t.ty || 'mc'; tys[k] = (tys[k] || 0) + t.pts; }
   app.innerHTML = `<div class="small"><a href="#testy">← Testy</a></div><div class="eyebrow" style="margin-top:12px">${esc(s.name)}</div><h1>${s.part === 'aut' ? esc(s.name) : `${s.ed} OWPC · ${s.yr}`}</h1>${s.zm ? `<p class="lead">Program zmienny: ${esc(s.zm)}</p>` : ''}
   ${runBanner()}
-  <div class="card"><p style="margin-top:0">${s.mc ? `${s.pts} pytań wielokrotnego wyboru (jedna lub kilka poprawnych odpowiedzi; punkt tylko za komplet liter), ${s.min} min.` : `${tasks.length} ${plural(tasks.length, 'zadanie', 'zadania', 'zadań')}, ${fmtPts(s.pts)} pkt, ${s.min} min. Każdy podpunkt ma osobne pole; mapy, chronologie i zadania „zaznacz” rozwiązujesz klikając.`}${s.part === 'aut' ? ' Zadania autorskie ułożone według schematów z lat 2013–2025 – nie są arkuszem organizatora.' : ''}</p>
+  <div class="card"><p style="margin-top:0">${s.mc ? `${s.pts} pytań wielokrotnego wyboru (jedna lub kilka poprawnych odpowiedzi; punkt tylko za komplet liter), ${s.min} min.` : `${tasks.length} ${plural(tasks.length, 'zadanie', 'zadania', 'zadań')}, ${fmtPts(s.pts)} pkt, ${s.min} min. Każdy podpunkt ma osobne pole; mapy, chronologie i zadania „zaznacz” rozwiązujesz klikając.`}${s.part === 'aut' ? ' Zadania autorskie ułożone według schematów z lat 2013–2025 – nie pochodzą z arkuszy olimpiady.' : ''}</p>
   <div class="row"><button class="btn pri" id="go">Rozwiąż interaktywnie (${s.min} min)</button><button class="btn" id="tr">Trening – odpowiedź po każdym zadaniu</button></div></div>
   ${!s.mc ? `<h2>Zadania w arkuszu</h2><div class="card"><ol class="tlist">${tasks.map(t => `<li><span>${esc(t.title)}</span><span class="mono small muted">${fmtPts(t.pts)} pkt</span></li>`).join('')}</ol></div>` : ''}
   ${hist.length ? `<h2>Twoje podejścia</h2><div class="card">${hist.map(t => `<a href="#wynik-${t.id}" style="text-decoration:none;color:inherit">${testRow(t)}</a>`).join('')}</div>` : ''}
@@ -1549,7 +1555,7 @@ function vSchemat(app, id) {
   <div class="card"><div class="schs">${schStages(x)}</div><p style="margin:8px 0 0">${schProgHTML(x)}</p><p class="small" style="margin:8px 0 0"><b>${x.ids.length}</b> pytań w ${x.yrs} z 13 lat · <b>${x.rep}</b> pytań padło więcej niż raz · ok. ${fmtPts(x.pts)} pkt w arkuszach zadań otwartych${(x.aut || []).length ? ` · ${x.aut.length} pytań autorskich (prognoza) w teście` : ''}</p>
   <div class="row" style="margin-top:12px"><button class="btn pri" id="st">Test z tego schematu (20 pytań)</button><button class="btn" id="tr">Trening</button><a class="btn" href="#sesja-x-${x.id}">Fiszki</a><button class="btn" id="pr">Ściąga PDF</button></div></div>
   <h2>Ściąga: wszystkie pytania tego schematu z kluczem</h2>
-  <p class="small muted">Najpierw pytania, które padły kilka razy (×N). Rok = rok szkolny edycji (2015 = 2015/16). Odpowiedzi według klucza organizatora z poprawkami kursu; pytania o „obecny” stan pokazują stan z dnia testu.</p>
+  <p class="small muted">Najpierw pytania, które padły kilka razy (×N). Rok = rok szkolny edycji (2015 = 2015/16). Odpowiedzi z arkuszy, z poprawkami kursu; pytania o „obecny” stan pokazują stan z dnia testu.</p>
   <input type="search" id="sf" placeholder="Szukaj w ściądze…" style="margin:4px 0 10px">
   <div class="card tw"><table class="schtab"><thead><tr><th></th><th>Pytanie</th><th>Odpowiedź</th><th>Gdzie</th></tr></thead><tbody id="sb">${x.rows.slice(0, lim).map(rowHTML).join('')}</tbody></table>${x.rows.length > lim ? `<button class="btn sm" id="more" style="margin-top:10px">Pokaż wszystkie (${x.rows.length})</button>` : ''}</div>`;
   $('#st').onclick = () => schTest(x, false); $('#tr').onclick = () => schTest(x, true);
@@ -1629,19 +1635,19 @@ async function mountMap(el, o = {}) {
   return m;
 }
 document.addEventListener('toggle', e => { const d = e.target; if (!d.classList || !d.classList.contains('mapdet') || !d.open || d.dataset.on) return; d.dataset.on = 1; mountMap($('.mapslot', d)); }, true);
-const mapDetHTML = (label, cls = '') => `<details class="mapdet ${cls}"><summary class="small">${label}</summary><div class="mapslot"></div><p class="small muted" style="margin:6px 0 0">Mapa narysowana w kursie (Natural Earth), numeracja państw jak na mapie organizatora (2025/26).</p></details>`;
+const mapDetHTML = (label, cls = '') => `<details class="mapdet ${cls}"><summary class="small">${label}</summary><div class="mapslot"></div><p class="small muted" style="margin:6px 0 0">Mapa narysowana w kursie (Natural Earth), numeracja państw jak na mapie olimpijskiej (2025/26).</p></details>`;
 
 function vMapa(app) {
   const M = D.mapa; if (!M) { app.innerHTML = '<div class="empty">Brak mapy.</div>'; return; }
   const tab = S.settings.mtab || 'trening';
   app.innerHTML = `<div class="eyebrow">Część B – zadanie ze źródłem</div><h1>Mapa Europy</h1>
-  <p class="lead">Mapa narysowana od nowa w numeracji organizatora (test 2025/26) – wszystkie ${M.states.length} państw: numery 1–46 jak u organizatora (nr 8 to Kazachstan), a państwa-miniatury bez numeru na mapie organizatora dostały numery 47–51. W trybie <b>Trening</b> wpisujesz nazwę, stolicę i lata wejścia do NATO, UE, Rady Europy, strefy euro, Schengen czy ONZ – aplikacja sprawdza każde pole, a odpowiedź, którą uznasz za dobrą, zalicza się już zawsze.</p>
+  <p class="lead">Mapa narysowana od nowa w numeracji mapy olimpijskiej (arkusz 2025/26) – wszystkie ${M.states.length} państw: numery 1–46 jak na mapie olimpijskiej (nr 8 to Kazachstan), a państwa-miniatury bez numeru na mapie olimpijskiej dostały numery 47–51. W trybie <b>Trening</b> wpisujesz nazwę, stolicę i lata wejścia do NATO, UE, Rady Europy, strefy euro, Schengen czy ONZ – aplikacja sprawdza każde pole, a odpowiedź, którą uznasz za dobrą, zalicza się już zawsze.</p>
   <div class="seg" id="mtab"><button data-t="trening" class="${tab === 'trening' ? 'on' : ''}">Trening</button><button data-t="mapa" class="${tab === 'mapa' ? 'on' : ''}">Przeglądaj mapę</button><button data-t="tab" class="${tab === 'tab' ? 'on' : ''}">Tabela państw</button></div>
   <div id="mbody"></div>`;
   $$('#mtab button').forEach(b => b.onclick = () => { S.settings.mtab = b.dataset.t; persist(); vMapa(app); });
   const body = $('#mbody');
   if (tab === 'tab') { body.innerHTML = mapTable(); return; }
-  body.innerHTML = `<div class="mgrid"><div class="card mcard"><div id="mapw"></div>${tab === 'mapa' ? `<div class="row small" style="margin-top:8px;gap:14px"><label class="ck"><input type="checkbox" id="mlab" checked> numery</label><label class="ck"><input type="checkbox" id="mct"> siedziby instytucji</label><a class="small" href="${M.img}" target="_blank" rel="noopener">mapa organizatora (oryginał)</a></div>` : ''}</div><div class="card mside" id="mside"></div></div>`;
+  body.innerHTML = `<div class="mgrid"><div class="card mcard"><div id="mapw"></div>${tab === 'mapa' ? `<div class="row small" style="margin-top:8px;gap:14px"><label class="ck"><input type="checkbox" id="mlab" checked> numery</label><label class="ck"><input type="checkbox" id="mct"> siedziby instytucji</label><a class="small" href="${M.img}" target="_blank" rel="noopener">mapa z arkusza (oryginał)</a></div>` : ''}</div><div class="card mside" id="mside"></div></div>`;
   if (tab === 'mapa') mapBrowse(); else mapTrain();
 }
 function mapTable() {
@@ -1745,7 +1751,7 @@ function vSzukaj(app) {
   let tt; $('#q').oninput = () => { clearTimeout(tt); tt = setTimeout(run, 200); };
 }
 function vWiecej(app) {
-  app.innerHTML = `<h1>Więcej</h1><div class="grid g2">${[['schematy', 'Schematy pytań', 'co się powtarza w arkuszach: ściąga z kluczem i test z każdego schematu'], ['analiza', 'Analiza etapów', 'co i jakie zadania są na okręgowym, a co na centralnym'], ['testy', 'Arkusze archiwalne', 'wszystkie testy organizatora 2013–2025 do rozwiązania na ekranie'], ['mapa', 'Mapa Europy', 'numery, stolice, NATO/UE, siedziby'], ['quiz', 'Quiz finałowy', '10 pytań, 15 sekund na każde'], ['szukaj', 'Szukaj', 'we wszystkich fiszkach i lekcjach'], ['ustawienia', 'Ustawienia', 'limit nowych kart, kopia postępu']].map(([h, n, d]) => `<a class="tile" href="#${h}"><b>${n}</b><span>${d}</span></a>`).join('')}</div>`;
+  app.innerHTML = `<h1>Więcej</h1><div class="grid g2">${[['schematy', 'Schematy pytań', 'co się powtarza w arkuszach: ściąga z kluczem i test z każdego schematu'], ['analiza', 'Analiza etapów', 'co i jakie zadania są na okręgowym, a co na centralnym'], ['testy', 'Arkusze archiwalne', 'wszystkie oryginalne arkusze 2013–2025 do rozwiązania na ekranie'], ['mapa', 'Mapa Europy', 'numery, stolice, NATO/UE, siedziby'], ['quiz', 'Quiz finałowy', '10 pytań, 15 sekund na każde'], ['szukaj', 'Szukaj', 'we wszystkich fiszkach i lekcjach'], ['ustawienia', 'Ustawienia', 'limit nowych kart, kopia postępu']].map(([h, n, d]) => `<a class="tile" href="#${h}"><b>${n}</b><span>${d}</span></a>`).join('')}</div>`;
 }
 function fcHTML() {
   const f = S.settings.fz; const fc = forecast(f ? (c => filterCard(c, f)) : null, 14); const mx = Math.max(1, ...fc);
@@ -1795,7 +1801,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261218h')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261218i')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
