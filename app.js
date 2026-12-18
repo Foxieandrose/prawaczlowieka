@@ -1776,7 +1776,7 @@ function themeBtn() {
 }
 async function boot() {
   themeBtn();
-  try { D = await (await fetch('content.json?v=20261218b')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
+  try { D = await (await fetch('content.json?v=20261218c')).json(); } catch (e) { $('#app').innerHTML = '<div class="empty">Nie udało się wczytać materiałów. Odśwież stronę.</div>'; return; }
   for (const t of D.topics) TOP[t.c] = t;
   buildCards();
   migSettings(); rescoreTests(true);
