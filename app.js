@@ -775,7 +775,7 @@ function vTesty(app, all) {
   const t = now(), e = examDates(), dO = daysTo(e.okr, t), dC = daysTo(e.ctr, t);
   const hist = S.tests.slice().reverse();
   const best = k => { if (k === 'okrsim') { const L = simPairs(); if (!L.length) return ''; const P = L.map(x => x.sum); return `<p class="small tbest">Pełnych symulacji: ${L.length} · ostatnio ${fmtPts(P[P.length - 1])}/80 · najlepiej ${fmtPts(Math.max(...P))}/80</p>`; } const L = S.tests.filter(x => x.kind === k); if (!L.length) return ''; const bb = L.reduce((a, x) => (x.score / Math.max(1, x.max) > a.score / Math.max(1, a.max) ? x : a), L[0]), l = L[L.length - 1]; return `<p class="small tbest">Podejść: ${L.length} · ostatnio ${fmtPts(l.score)}/${fmtPts(l.max)} pkt · najlepiej ${fmtPts(bb.score)}/${fmtPts(bb.max)} pkt</p>`; };
-  const card = k => { const p = PRESETS.find(x => x.kind === k); return `<div class="tcard"><h3>${p.title}</h3><p class="small"><b>${p.desc}</b></p><p class="small muted">${p.real}</p>${best(k)}<button class="btn ${p.pri ? 'pri' : ''}" data-k="${k}">Zacznij</button></div>`; };
+  const card = k => { const p = PRESETS.find(x => x.kind === k); return `<div class="tcard"><h3>${p.title}</h3><p class="small"><b>${p.desc}</b></p><p class="small muted">${p.real}</p>${best(k)}${k === 'okrsim' ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-k="okrsim" data-m="test">Na czas – jak 19 XII</button><button class="btn" data-k="okrsim" data-m="tren">Trening – odpowiedzi od razu</button></div>` : `<button class="btn ${p.pri ? 'pri' : ''}" data-k="${k}">Zacznij</button>`}</div>`; };
   const stage = (title, when, keys, open) => `<details class="tstage" ${open ? 'open' : ''}><summary><b>${title}</b><span class="small muted">${when}</span></summary><div class="tcards">${keys.map(card).join('')}</div></details>`;
   const kinds = Object.keys(KIND_N).filter(k => S.tests.some(x => x.kind === k));
   app.innerHTML = `<div class="eyebrow">Sprawdzanie wiedzy</div><h1>Testy próbne</h1>
@@ -797,7 +797,7 @@ function vTesty(app, all) {
   <div class="card">${(all ? hist : hist.slice(0, 8)).map(t => `<a href="#wynik-${t.id}" style="text-decoration:none;color:inherit">${testRow(t)}</a>`).join('')}${!all && hist.length > 8 ? `<button class="btn sm" id="hall" style="margin-top:10px">Pokaż wszystkie (${hist.length})</button>` : ''}</div>` : '<p class="muted">Jeszcze nie ma wyników.</p>'}`;
   bindSkinAndMode(); bindBanner(app); bindArchive(app);
   $('#archd').addEventListener('toggle', e => { S.settings.tdArch = e.target.open ? 1 : 0; persist(); });
-  $$('#app [data-k]').forEach(b => b.onclick = () => { const p = PRESETS.find(x => x.kind === b.dataset.k); if (p.kind === 'quiz') go('#quiz'); else startTest({ ...p }); });
+  $$('#app [data-k]').forEach(b => b.onclick = () => { const p = PRESETS.find(x => x.kind === b.dataset.k); if (p.kind === 'quiz') go('#quiz'); else startTest(b.dataset.m ? { ...p, mode: b.dataset.m } : { ...p }); });
   const ha = $('#hall'); if (ha) ha.onclick = () => vTesty(app, true);
   $('#cgo').onclick = () => startTest({ kind: 'custom', title: 'Test własny', pool: $('#cpool').value, topics: $('#ctop').value ? [$('#ctop').value] : null, n: Math.max(5, Math.min(80, +$('#cn').value || 20)), bad: $('#cbad').checked, mins: 0 });
 }
@@ -890,7 +890,7 @@ function itemsToTasks(items) {
   return T;
 }
 function startTest(p) {
-  if (p.kind === 'okrsim') p = { ...PRESETS.find(x => x.kind === 'okr1'), title: 'Symulacja okręgowego – cz. I', sim: 's' + Date.now().toString(36), part: 1 };
+  if (p.kind === 'okrsim') p = { ...PRESETS.find(x => x.kind === 'okr1'), title: 'Symulacja okręgowego – cz. I', sim: 's' + Date.now().toString(36), part: 1, mode: p.mode };
   let items = [];
   const mcF = (st, extra) => poolBy(c => c.k === 'mc' && st.includes(c.pool) && (!extra || extra(c)));
   const take = (arr, n) => pick(arr, n).map(c => ({ id: c.id, pts: 1 }));
@@ -906,9 +906,9 @@ function startTest(p) {
     items = take(pool, p.n || 20);
   }
   if (!items.length) { toast('Brak pytań dla tych ustawień'); return; }
-  // symulacja etapu zawsze na czas (inaczej nie ma przejścia do cz. II i wyniku łącznego)
-  const tr = !p.sim && (p.mode || S.settings.tmode) === 'tren' && p.mode !== 'test';
-  runStart({ kind: p.kind, title: p.title + (tr ? ' – trening' : ''), tasks: itemsToTasks(items), mins: tr ? 0 : p.mins || 0, tr, sim: tr ? null : p.sim, part: p.part });
+  // symulacja: na czas, chyba że wybrano „Trening” (wtedy obie części z odpowiedziami od razu, wynik łączny na końcu)
+  const tr = p.sim ? p.mode === 'tren' : (p.mode || S.settings.tmode) === 'tren' && p.mode !== 'test';
+  runStart({ kind: p.kind, title: p.title + (tr ? ' – trening' : ''), tasks: itemsToTasks(items), mins: tr ? 0 : p.mins || 0, tr, sim: p.sim, part: p.part });
 }
 function buildOpenTest(target, stages, mapPts, allowCtr) {
   const pool = CARDS.filter(c => c.k === 'op' && (stages.includes(c.pool) || (allowCtr && c.pool === 'ctr')) && c.ty !== 'wyp' && c.ty !== 'mapa' && (c.pool !== 'aut' || (c.t !== 'KPP' && (allowCtr || c.lvl !== 'ctr'))));
@@ -943,7 +943,7 @@ function vWynikOld(app, id) {
   <div id="rev">${t.res.map((r, i) => grpHead(t.res, i, true) + revHTML(r, i)).join('')}</div>`;
   const setPts = (i, g) => { const r = t.res[i]; r.pts = g; r.manual = 1; if (r.user) setAcc(r.id, r.user, g >= 1); r.acc = g >= 1 && r.user ? 1 : 0; recalc(); persist(); touch('meta'); $('#sc').innerHTML = `${fmtPts(t.score)} <span class="small muted">/ ${t.max} pkt</span>`; $('#scb').style.width = pct(t.score, t.max) + '%'; $$(`#rev [data-i="${i}"]`).forEach(x => x.classList.toggle('on', +x.dataset.g === r.pts)); const v = $('#vd' + i); if (v) { v.className = 'verdict ' + (r.pts >= 1 ? 'ok' : r.pts > 0 ? 'mid' : 'bad'); v.textContent = r.pts >= 1 ? '1 pkt' : r.pts > 0 ? '½ pkt' : '0 pkt'; } const n = $('#an' + i); if (n) n.textContent = r.acc ? 'Uznana – ta odpowiedź będzie odtąd zaliczana automatycznie.' : ''; };
   $$('#rev [data-g]').forEach(b => b.onclick = () => setPts(+b.dataset.i, +b.dataset.g));
-  const s2 = $('#sim2'); if (s2) s2.onclick = () => startTest({ ...PRESETS.find(x => x.kind === 'okr2'), title: 'Symulacja okręgowego – cz. II', sim: t.sim, part: 2 });
+  const s2 = $('#sim2'); if (s2) s2.onclick = () => startTest({ ...PRESETS.find(x => x.kind === 'okr2'), title: 'Symulacja okręgowego – cz. II', sim: t.sim, part: 2, mode: t.tr ? 'tren' : 'test' });
   const aa = $('#accAll'); if (aa) aa.onclick = () => { let n = 0; t.res.forEach((r, i) => { if (r.k !== 'mc' && r.user && r.pts < 1) { setPts(i, 1); n++; } }); toast(n ? `Uznano ${n} ${plural(n, 'odpowiedź', 'odpowiedzi', 'odpowiedzi')}` : 'Nie ma nic do uznania'); };
   $('#toSrs').onclick = () => { let n = 0; for (const r of t.res) if (r.pts < 1) { S.cards[r.id] = schedule(S.cards[r.id], 'bad', now()); touch('c' + shard(r.id)); n++; } persist(); toast(n ? `${n} ${plural(n, 'pytanie trafiło', 'pytania trafiły', 'pytań trafiło')} do powtórek` : 'Bez błędów!'); };
   if (!t.saved) { t.saved = true; save(); }
@@ -962,7 +962,8 @@ function simPairs() {
 }
 function simHTML(t) {
   if (!t.sim) return '';
-  const p1 = S.tests.find(x => x.sim === t.sim && x.part === 1), p2 = S.tests.find(x => x.sim === t.sim && x.part === 2);
+  const TS = TRSIMS[t.sim] || {};
+  const p1 = S.tests.find(x => x.sim === t.sim && x.part === 1) || TS[1], p2 = S.tests.find(x => x.sim === t.sim && x.part === 2) || TS[2];
   if (t.part === 1 && !p2) {
     const ok = t.score >= 16;
     return `<div class="callout simbox"><b>Symulacja okręgowego – koniec cz. I: ${fmtPts(t.score)} / 40 pkt.</b> ${ok ? 'Przekraczasz formalny próg 16 pkt. Na etapie do cz. II przechodzi 12 najlepszych w okręgu, więc im więcej, tym pewniej.' : 'Poniżej formalnego progu 16 pkt – na etapie nie przeszedłbyś do cz. II. Możesz ją zrobić treningowo.'} Najpierw przejrzyj błędy poniżej (na etapie między częściami jest przerwa), potem rozwiąż cz. II – 40 minut.<div class="row" style="margin-top:10px"><button class="btn pri" id="sim2">Zacznij cz. II (40 min)</button></div></div>`;
@@ -972,7 +973,7 @@ function simHTML(t) {
     return `<div class="card simbox"><h3>Pełna symulacja okręgowego</h3><div class="grid g3"><div><div class="small muted">cz. I</div><div class="pts">${fmtPts(a)}<span class="small muted"> / 40</span></div></div><div><div class="small muted">cz. II</div><div class="pts">${fmtPts(b)}<span class="small muted"> / 40</span></div></div><div><div class="small muted">razem</div><div class="pts">${fmtPts(sum)}<span class="small muted"> / 80</span></div></div></div>
     <div class="bar" style="margin-top:10px"><i style="width:${pct(sum, 80)}%"></i></div>
     <p class="small" style="margin:10px 0 0">${a >= 16 ? '✓' : '✗'} cz. I: próg wejścia do cz. II – 16 pkt · ${sum >= 40 ? '✓' : '✗'} warunek punktowy awansu na centralny – min. 40 / 80 (o awansie decyduje też limit miejsc w okręgu, więc liczy się każdy punkt ponad próg).</p>
-    <p class="small muted" style="margin:6px 0 0">${t.part === 1 ? `<a href="#wynik-${p2.id}">Wynik cz. II →</a>` : `<a href="#wynik-${p1.id}">← Wynik cz. I</a>`}</p></div>`;
+    ${t.tr ? '<p class="small muted" style="margin:6px 0 0">Symulacja treningowa – wynik nie trafia do historii.</p></div>' : `<p class="small muted" style="margin:6px 0 0">${t.part === 1 ? `<a href="#wynik-${p2.id}">Wynik cz. II →</a>` : `<a href="#wynik-${p1.id}">← Wynik cz. I</a>`}</p></div>`}`;
   }
   return '';
 }
@@ -1336,10 +1337,10 @@ function finishRun() {
   const t = { v: 2, id: R.id, kind: R.kind, title: R.title, sid: R.sid, sim: R.sim, part: R.part, tr: R.tr, date: now(), dur, tasks: R.sid ? null : R.tasks.map(({ no, title, pts, ids }) => ({ no, title, pts, ids })), ans: R.ans, man: R.man || {}, saved: false };
   rescore2(t);
   dropRun();
-  if (t.tr) { LASTTR = t; go('#wynik-tr'); return; }
+  if (t.tr) { if (t.sim) (TRSIMS[t.sim] = TRSIMS[t.sim] || {})[t.part] = t; LASTTR = t; go('#wynik-tr'); return; }
   S.tests.push(t); persist(); touch('meta'); go('#wynik-' + t.id);
 }
-let LASTTR = null;
+let LASTTR = null, TRSIMS = {};
 function tasksOf(t) { if (t.tasks) return t.tasks; const s = t.sid && sheetById(t.sid); return s ? sheetTasks(s) : []; }
 function rescore2(t) {
   let score = 0, max = 0; const res = [];
@@ -1358,7 +1359,7 @@ function vWynik2(app, t) {
   const sh = t.sid ? sheetById(t.sid) : null;
   const hasOpen = tasksOf(t).some(tk => tk.ids.some(id => (CI[id] || {}).k !== 'mc'));
   app.innerHTML = `<div class="eyebrow">${t.tr ? 'Trening' : 'Wynik testu'} · ${fmtDate(t.date)} · ${Math.floor(t.dur / 60)} min ${t.dur % 60} s</div><h1>${esc(t.title)}</h1>
-  ${t.tr ? '' : simHTML(t)}
+  ${simHTML(t)}
   <div class="grid g3 restop"><div class="card"><div class="pts" id="sc"></div><div class="bar" style="margin-top:10px"><i id="scb"></i></div><p class="small" id="thr" style="margin:10px 0 0"></p></div>
   <div class="card" style="grid-column:span 2"><h3>Tematy</h3>${bars(Object.entries(byT).sort((a, b) => a[1].p / a[1].n - b[1].p / b[1].n).map(([k, v]) => [tname(k), pct(v.p, v.n)]), 100, 'c4', '%')}</div></div>
   ${hasOpen ? `<div class="callout"><b>Odpowiedzi w polach sprawdza aplikacja według klucza.</b> ✓ – dobrze, ≈ – prawie (np. samo nazwisko, inna forma), ✗ – źle. Dopisek przy poprawnym nazwisku liczy się jako błąd, jak u organizatora. Jeśli uznajesz swoją odpowiedź za poprawną, kliknij <b>„Uznaję”</b> – wynik przeliczy się od razu, a ta sama odpowiedź będzie zaliczana zawsze.${window.claude && !GH ? ' <button class="btn sm" id="claude" hidden>Oceń wątpliwe z Claude</button>' : ''}</div>` : ''}
@@ -1381,7 +1382,7 @@ function vWynik2(app, t) {
   };
   $('#toSrs').onclick = () => { let n = 0; for (const r of t.res) if (r.fr < .999 && answered(t.ans[r.id])) { S.cards[r.id] = schedule(S.cards[r.id], 'bad', now(), CI[r.id]); touch('c' + shard(r.id)); n++; } persist(); toast(n ? `${n} ${plural(n, 'pytanie trafiło', 'pytania trafiły', 'pytań trafiło')} do powtórek` : 'Bez błędów!'); };
   const ag = $('#again'); if (ag) ag.onclick = () => startSheet(sh.id, !!t.tr);
-  const s2 = $('#sim2'); if (s2) s2.onclick = () => startTest({ ...PRESETS.find(x => x.kind === 'okr2'), title: 'Symulacja okręgowego – cz. II', sim: t.sim, part: 2 });
+  const s2 = $('#sim2'); if (s2) s2.onclick = () => startTest({ ...PRESETS.find(x => x.kind === 'okr2'), title: 'Symulacja okręgowego – cz. II', sim: t.sim, part: 2, mode: t.tr ? 'tren' : 'test' });
   if (!t.saved && !t.tr) { t.saved = true; save(); }
   claudeGrade2(t, draw);
   if (sh && sh.orig) bindOrig(sh);
